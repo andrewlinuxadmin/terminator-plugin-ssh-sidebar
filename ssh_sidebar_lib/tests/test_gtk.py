@@ -6,7 +6,7 @@ from unittest import mock
 
 import helpers
 from helpers import GtkTestCase, texts
-from ssh_sidebar_lib import i18n, store
+from ssh_sidebar_lib import i18n, settings, store
 
 if helpers.has_display():
     from gi.repository import Gtk
@@ -87,7 +87,8 @@ class PreferencesPageTest(GtkTestCase):
     def show(self, name, enabled=True, open_on_start=True):
         prefs_page.show(self.editor, name, lambda: enabled,
                         lambda *change: self.chosen.append(change),
-                        lambda: {'open_on_start': open_on_start})
+                        lambda: dict(settings.DEFAULTS,
+                                     open_on_start=open_on_start))
         return self.paned.get_child2()
 
     def test_our_plugin_shows_the_language_choice(self):
@@ -103,6 +104,14 @@ class PreferencesPageTest(GtkTestCase):
         self.assertFalse(page.open_on_start.get_active())
         page.open_on_start.set_active(True)
         self.assertEqual(self.chosen, [('open_on_start', True)])
+
+    def test_refresh_interval_and_update_check(self):
+        page = self.show('SSHSidebar')
+        self.assertEqual(page.refresh_interval.get_value_as_int(), 5)
+        page.refresh_interval.set_value(0)
+        page.check_updates.set_active(False)
+        self.assertEqual(self.chosen, [('refresh_interval', 0),
+                                       ('check_updates', False)])
 
     def test_other_or_disabled_plugins_keep_the_original_notice(self):
         for name, enabled in (('Logger', True), ('SSHSidebar', False)):

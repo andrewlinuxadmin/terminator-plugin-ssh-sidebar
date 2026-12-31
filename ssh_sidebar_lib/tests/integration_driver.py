@@ -3,8 +3,12 @@
 It runs one scenario, writes what it saw to a JSON file and quits.
 """
 
+import io
 import json
 import os
+import subprocess
+import sys
+import tarfile
 import traceback
 
 from gi.repository import GLib, Gtk, Vte
@@ -84,9 +88,9 @@ def tab_labels():
 
 
 def reload():
-    import ssh_sidebar
+    from ssh_sidebar_lib import sidebar
     report['old_panel'] = window()._ssh_panel
-    GLib.idle_add(ssh_sidebar._reload)
+    GLib.idle_add(sidebar._reload)
 
 
 def reloaded(name):
@@ -108,7 +112,8 @@ def walk(widget):
 
 def edit_plugin(old, new):
     def run():
-        path = os.path.join(os.path.dirname(__file__), 'ssh_sidebar.py')
+        path = os.path.join(os.path.dirname(__file__), 'ssh_sidebar_lib',
+                            'sidebar.py')
         with open(path) as handle:
             source = handle.read()
         with open(path, 'w') as handle:
@@ -173,6 +178,69 @@ def layout_of_sidebar():
 def scenario_hidden_reload():
     return [hide_and_widen, reload, None,
             lambda: report.pop('old_panel'), layout_of_sidebar]
+
+
+def names(key):
+    def run():
+        report[key] = [walk_labels(row)[0] for row in
+                       window()._ssh_panel.list.get_children()]
+    return run
+
+
+def walk_labels(widget):
+    return [w.get_text() for w in walk(widget) if isinstance(w, Gtk.Label)]
+
+
+def add_with_the_cli():
+    script = os.path.join(os.path.dirname(__file__), 'ssh_sidebar_lib',
+                          'cli.py')
+    subprocess.run([sys.executable, '-B', script, 'add', 'from cli', 'h'],
+                   check=True)
+
+
+def scenario_watch():
+    return [names('before'), add_with_the_cli, None, None, names('after')]
+
+
+def update_to_a_fake_release():
+    """What accepting an update does, with the download replaced."""
+    from ssh_sidebar_lib import install, update_ui
+    from ssh_sidebar_lib import sidebar
+    plugins = os.path.dirname(__file__)
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode='w:gz') as tar:
+        for folder, _dirs, files in os.walk(plugins):
+            for name in files:
+                path = os.path.join(folder, name)
+                relative = os.path.relpath(path, plugins)
+                if relative.startswith('zz_') or name.endswith('.pyc'):
+                    continue
+                with open(path, encoding='utf-8') as handle:
+                    text = handle.read()
+                if relative == os.path.join('ssh_sidebar_lib', 'sidebar.py'):
+                    text = text.replace("tr('title')", "'UPDATED'", 1)
+                if name == 'version.py':
+                    text = "VERSION = '9.0.0'\nREPOSITORY = 'a/b'\n"
+                data = text.encode()
+                info = tarfile.TarInfo('repo-9.0.0/' + relative)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+    install.download = lambda tag: out.getvalue()
+    report['old_panel'] = window()._ssh_panel
+    update_ui.start_install(
+        window(), 'v9.0.0', lambda: GLib.idle_add(sidebar._reload))
+
+
+def installed():
+    from ssh_sidebar_lib.version import VERSION
+    report['version'] = VERSION
+
+
+def scenario_update():
+    return [
+        lambda: window().split_axis(terminals()[0], False), note('before'),
+        update_to_a_fake_release, None, None, reloaded('updated'), installed,
+    ]
 
 
 def scenario_startup():

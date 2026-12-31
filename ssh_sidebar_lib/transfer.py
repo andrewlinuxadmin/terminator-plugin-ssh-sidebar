@@ -67,15 +67,23 @@ def parse_item(item):
 
 def read(path):
     """Return (valid items, invalid count). ValueError if the file is unusable."""
-    with open(path, encoding='utf-8') as handle:
-        data = json.load(handle)
-    if isinstance(data, dict) and data.get('format') == FORMAT:
-        data = data.get('sessions')
+    with open(path, encoding='utf-8', errors='replace') as handle:
+        text = handle.read()
+    damaged = 0
+    try:
+        data = json.loads(text)
+        if isinstance(data, dict) and data.get('format') == FORMAT:
+            data = data.get('sessions')
+    except (ValueError, RecursionError):
+        # Badly formatted: use the entries that can still be read
+        data = [item for item in store.salvage(text) if parse_item(item)]
+        damaged = 1  # reported as at least one invalid entry
+        data = data or None
     if not isinstance(data, list):
         raise ValueError(tr('import_invalid_file'))
     parsed = [parse_item(item) for item in data]
     valid = [item for item in parsed if item]
-    return valid, len(parsed) - len(valid)
+    return valid, len(parsed) - len(valid) + damaged
 
 
 def plan(existing, items, decide):
@@ -109,7 +117,7 @@ def same_destination(first, second):
 
 def apply(path, actions, vault):
     """Write the actions. Returns counts of what happened."""
-    store.load(path)  # broken file: stop before touching the keyring
+    store.load(path)  # unreadable file: stop before touching the keyring
     done = {'added': 0, 'replaced': 0, 'dropped': 0, 'failed': 0}
     result = []
     for session, secrets, old in actions:

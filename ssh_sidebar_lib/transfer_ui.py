@@ -4,7 +4,7 @@ import time
 
 from gi.repository import Gtk
 
-from ssh_sidebar_lib import store, transfer, vault
+from ssh_sidebar_lib import about, store, transfer, update_ui, vault
 from ssh_sidebar_lib.dialog import show_error
 from ssh_sidebar_lib.i18n import tr
 from ssh_sidebar_lib.panel import data_file, refresh_all
@@ -19,7 +19,10 @@ def build_menu(window, reload):
     entries = ((tr('menu_import'), lambda: import_sessions(window)),
                (tr('menu_export'), lambda: export_sessions(window)),
                None,
-               (tr('menu_reload'), reload))
+               (tr('menu_update'),
+                lambda: update_ui.check(window, True, reload)),
+               (tr('menu_reload'), reload),
+               (tr('menu_about'), lambda: about.show(window)))
     for entry in entries:
         if entry is None:
             menu.append(Gtk.SeparatorMenuItem())
@@ -95,7 +98,7 @@ def export_sessions(window):
         show_error(window, tr('vault_failed'), tr('vault_hint', error=ex))
         return
     try:
-        store.save(path, data)  # atomic and readable by the owner only
+        store.write(path, data)  # atomic and readable by the owner only
     except OSError as ex:
         show_error(window, tr('save_failed'), str(ex))
         return

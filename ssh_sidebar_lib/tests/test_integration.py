@@ -58,9 +58,10 @@ def run_scenario(name, preferences=None):
             name='closed port', host='127.0.0.1', port='1', user='nobody',
             extra_args='-F /dev/null')
         store.save(os.path.join(config, 'ssh_servers.json'), [session])
-        if preferences:
-            with open(os.path.join(config, 'ssh_sidebar.json'), 'w') as handle:
-                json.dump(preferences, handle)
+        # Tests never ask GitHub for new releases
+        preferences = dict({'check_updates': False}, **(preferences or {}))
+        with open(os.path.join(config, 'ssh_sidebar.json'), 'w') as handle:
+            json.dump(preferences, handle)
 
         result = os.path.join(home, 'result.json')
         environment = dict(
@@ -136,6 +137,20 @@ class TerminatorTest(unittest.TestCase):
     def test_reload_keeps_a_hidden_sidebar_hidden_and_its_width(self):
         seen = run_scenario('hidden_reload')['hidden_reload']
         self.assertEqual((seen['visible'], seen['position']), (False, 300))
+
+    def test_accepted_update_is_installed_and_reloaded(self):
+        report = run_scenario('update')
+        after = report['updated']
+        self.assertEqual(
+            (after['title'], after['new_panel'], report['version']),
+            ('UPDATED', True, '9.0.0'))
+        self.assertEqual(after['pids'], report['before']['pids'])
+        self.assert_attached(after, 'HPaned', 2)
+
+    def test_sessions_added_by_the_cli_appear_by_themselves(self):
+        report = run_scenario('watch', {'refresh_interval': 1})
+        self.assertEqual(report['before'], ['closed port'])
+        self.assertEqual(report['after'], ['closed port', 'from cli'])
 
     def test_startup_setting(self):
         for preference, visible in ((True, True), (False, False)):

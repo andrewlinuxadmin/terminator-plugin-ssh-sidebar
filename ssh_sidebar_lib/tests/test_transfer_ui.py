@@ -7,7 +7,7 @@ from unittest import mock
 
 import helpers
 from helpers import GtkTestCase, walk
-from ssh_sidebar_lib import store, transfer
+from ssh_sidebar_lib import store, transfer, version
 
 if helpers.has_display():
     from gi.repository import Gtk
@@ -86,8 +86,8 @@ class ExportTest(UiCase):
         self.choose.return_value = os.path.join(self.data, 'under-a-file')
         transfer_ui.export_sessions(None)
         self.assertEqual(self.errors.call_count, 1)
-        with open(self.data, 'w') as handle:
-            handle.write('{')
+        os.remove(self.data)
+        os.mkdir(self.data)
         transfer_ui.export_sessions(None)
         self.assertEqual(self.errors.call_count, 2)
 
@@ -155,12 +155,11 @@ class ImportTest(UiCase):
             self.errors.assert_called_once()
         self.message.assert_not_called()
 
-    def test_broken_saved_file_is_not_overwritten(self):
+    def test_unreadable_saved_file_stops_before_the_keyring(self):
         self.incoming({'name': 'n', 'host': 'h', 'password': 'p'})
-        with open(self.data, 'w') as handle:
-            handle.write('{')
+        os.remove(self.data)
+        os.mkdir(self.data)
         transfer_ui.import_sessions(None)
-        self.assertEqual(self.text(self.data), '{')
         self.secret_store.assert_not_called()
         self.errors.assert_called_once()
 
@@ -212,14 +211,29 @@ class WindowsTest(GtkTestCase):
                  if not isinstance(i, Gtk.SeparatorMenuItem)]
         self.assertEqual(
             [i.get_label() for i in items],
-            ['Import sessions…', 'Export sessions…', 'Reload SSH sidebar'])
+            ['Import sessions…', 'Export sessions…', 'Check for updates…',
+             'Reload SSH sidebar', 'About'])
         with mock.patch.object(transfer_ui, 'import_sessions') as load, \
-                mock.patch.object(transfer_ui, 'export_sessions') as dump:
+                mock.patch.object(transfer_ui, 'export_sessions') as dump, \
+                mock.patch.object(transfer_ui.update_ui, 'check') as update, \
+                mock.patch.object(transfer_ui.about, 'show') as about:
             for item in items:
                 item.activate()
         load.assert_called_once()
         dump.assert_called_once()
         reload.assert_called_once_with()
+        about.assert_called_once()
+        self.assertEqual(update.call_args[0][1:], (True, reload))
+
+    def test_about_window(self):
+        dialog = transfer_ui.about.show(self.window())
+        self.addCleanup(dialog.destroy)
+        self.assertEqual(
+            (dialog.get_version(), dialog.get_copyright(),
+             dialog.get_license_type()),
+            (version.VERSION, '© 2026 Andrew Carlos', Gtk.License.GPL_3_0))
+        self.assertEqual(dialog.get_website(),
+                         'https://github.com/' + version.REPOSITORY)
 
     def test_message_returns_the_response_and_shows_the_checkbox(self):
         seen = []

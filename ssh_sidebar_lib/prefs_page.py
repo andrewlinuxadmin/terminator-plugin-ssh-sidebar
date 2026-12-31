@@ -10,14 +10,15 @@ from gi.repository import GLib, Gtk
 from terminatorlib.prefseditor import PrefsEditor
 from terminatorlib.util import err
 
-from ssh_sidebar_lib import i18n
+from ssh_sidebar_lib import i18n, settings
 from ssh_sidebar_lib.i18n import tr
+from ssh_sidebar_lib.version import VERSION
 
 PLUGIN = 'SSHSidebar'
 _originals = {}
 
 
-def build(open_on_start, on_change):
+def build(values, on_change):
     """The pane contents; on_change(key, value) on every change."""
     names = i18n.available()
     combo = Gtk.ComboBoxText(hexpand=True)
@@ -37,12 +38,32 @@ def build(open_on_start, on_change):
     row.pack_start(combo, True, True, 0)
     page.pack_start(row, False, False, 0)
     startup = Gtk.CheckButton(label=tr('open_on_start'),
-                              active=open_on_start)
+                              active=values['open_on_start'])
     startup.connect('toggled', lambda check: on_change(
         'open_on_start', check.get_active()))
     page.pack_start(startup, False, False, 0)
+
+    row = Gtk.Box(spacing=10)
+    row.pack_start(Gtk.Label(label=tr('refresh_interval')), False, False, 0)
+    interval = Gtk.SpinButton.new_with_range(0, settings.MAX_INTERVAL, 1)
+    interval.set_value(values['refresh_interval'])
+    interval.connect('value-changed', lambda spin: on_change(
+        'refresh_interval', spin.get_value_as_int()))
+    row.pack_start(interval, False, False, 0)
+    page.pack_start(row, False, False, 0)
+
+    updates = Gtk.CheckButton(label=tr('check_updates'),
+                              active=values['check_updates'])
+    updates.connect('toggled', lambda check: on_change(
+        'check_updates', check.get_active()))
+    page.pack_start(updates, False, False, 0)
+    version = Gtk.Label(label=tr('version', version=VERSION), xalign=0)
+    page.pack_start(version, False, False, 0)
+
     page.language = combo
     page.open_on_start = startup
+    page.refresh_interval = interval
+    page.check_updates = updates
     page.show_all()
     return page
 
@@ -80,7 +101,7 @@ def show(editor, plugin_name, enabled, on_change, read):
             GLib.idle_add(lambda: show(
                 editor, plugin_name, enabled, on_change, read))
 
-    _replace_content(editor, build(read()['open_on_start'], changed))
+    _replace_content(editor, build(read(), changed))
 
 
 def install(enabled, on_change, read):

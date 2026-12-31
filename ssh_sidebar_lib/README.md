@@ -8,7 +8,11 @@ and a Secret Service provider (KeePassXC, gnome-keyring or KWallet).
 
 ## Installation
 
-Copy `ssh_sidebar.py` and the `ssh_sidebar_lib` folder to
+```
+curl -fsSL https://raw.githubusercontent.com/andrewlinuxadmin/terminator-plugin-ssh-sidebar/refs/heads/main/install.sh | bash
+```
+
+Or by hand, copy `ssh_sidebar.py` and the `ssh_sidebar_lib` folder to
 `~/.config/terminator/plugins/`, then enable **SSHSidebar** in
 *Preferences > Plugins* and restart Terminator. `ssh_sidebar_lib/askpass.py`
 must be executable.
@@ -137,7 +141,12 @@ run commands when you connect.
 
 | File | Contents |
 |---|---|
-| `../ssh_sidebar.py` | The plugin: attaches the sidebar to the window |
+| `../ssh_sidebar.py` | What Terminator loads; only imports the plugin |
+| `sidebar.py` | The plugin: attaches the sidebar to the window, reload |
+| `cli.py` | Command line interface |
+| `about.py` | About window |
+| `watcher.py` | Notices changes to the sessions file |
+| `update.py`, `install.py`, `update_ui.py`, `version.py` | Updates |
 | `panel.py` | Session list, context menu and connection |
 | `dialog.py` | Session form |
 | `store.py` | `ssh_servers.json` and validation |
@@ -151,6 +160,56 @@ run commands when you connect.
 
 To add a language, copy `translations/en.json` to `<code>.json` (for example
 `nl.json`) and translate the values. Keep the `{placeholders}`.
+
+## Mistakes in the sessions file
+
+`ssh_servers.json` may be edited by hand, so mistakes do not stop the plugin:
+
+- an entry that is incomplete (no `name` or `host`) or has a wrong value is
+  ignored, and written back unchanged when the plugin saves;
+- if the file is not valid JSON (a missing comma or bracket, for example), the
+  entries that can still be read are used. Before saving over it, the file is
+  copied to `ssh_servers.json.broken-<date>-*`.
+
+The sidebar says how many entries it ignored.
+
+## Command line
+
+Sessions can also be created and listed without opening Terminator:
+
+```
+~/.config/terminator/plugins/ssh_sidebar_lib/cli.py add "Web server" deploy@web.example.com
+~/.config/terminator/plugins/ssh_sidebar_lib/cli.py add db db.example.com -p 2222 -i ~/.ssh/id_db -L 5432:localhost:5432 --ask-password
+~/.config/terminator/plugins/ssh_sidebar_lib/cli.py list
+```
+
+`cli.py add --help` shows every option. Names must be unique. Passwords are never
+command line arguments: use `--ask-password`, `--ask-passphrase` or
+`--password-stdin`; they are stored in the keyring. `--file` selects another
+sessions file. The open sidebar shows the new session at its next check of the
+file.
+
+## Automatic refresh
+
+The sidebar rereads `ssh_servers.json` when it changes. *Preferences > Plugins >
+SSHSidebar* sets how often it is checked, in seconds (default 5, `0` turns it
+off).
+
+## Updates
+
+When Terminator starts (this can be turned off in the preferences), and from
+*Check for updates…* in the sidebar's options menu, the plugin asks GitHub for
+the latest release. If it is newer than the installed one you can accept the
+update: `ssh_sidebar_lib/` is replaced (and `ssh_sidebar.py` only if it changed) and
+the sidebar is reloaded. The previous version is kept in
+`~/.config/terminator/ssh_sidebar_backup/`. Links and git checkouts are never
+overwritten.
+
+The update trusts the repository's releases: the download is made over HTTPS
+and checked for completeness and syntax, but it is not signed.
+
+To publish a release, set `VERSION` in `ssh_sidebar_lib/version.py` and create a
+GitHub release tagged `v<VERSION>`.
 
 ## Tests
 

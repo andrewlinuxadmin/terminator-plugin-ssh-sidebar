@@ -185,17 +185,12 @@ class PanelCase(GtkTestCase):
 
         self.patch(dialog.SessionDialog, '__init__', new=init)
 
-    def broken(self):
-        with open(self.data, 'w') as handle:
-            handle.write('{broken')
-
-
 @helpers.needs_display
 class ListTest(PanelCase):
     def test_empty_and_broken_file_messages(self):
         self.build()
         self.assertEqual(self.panel.empty.get_text(), 'No saved sessions')
-        self.broken()
+        os.mkdir(self.data)
         with mock.patch.object(panel, 'err'):
             self.panel.refresh()
         self.assertEqual(self.panel.empty.get_text(),
@@ -261,14 +256,12 @@ class AddEditTest(PanelCase):
         self.store_secret.assert_not_called()
         self.assertIn('already exists', self.form_errors.call_args[0][2])
 
-    def test_add_refuses_a_broken_file(self):
+    def test_add_refuses_an_unreadable_file(self):
         self.build()
-        self.broken()
+        os.mkdir(self.data)
         with mock.patch.object(panel, 'err'):
             self.panel.add_session()
         self.errors.assert_called_once()
-        with open(self.data) as handle:
-            self.assertEqual(handle.read(), '{broken')
 
     def test_edit_keeps_id_and_password(self):
         old = self.session(has_password=True)

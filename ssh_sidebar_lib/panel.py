@@ -103,6 +103,10 @@ class SessionPanel(Gtk.Box):
         scroll.add(self.list)
         self.pack_start(scroll, True, True, 0)
 
+        self.warning = Gtk.Label(xalign=0, no_show_all=True)
+        self.warning.set_line_wrap(True)
+        self.pack_start(self.warning, False, False, 0)
+
         bar = Gtk.Box(spacing=4)
         self._button(bar, 'list-add-symbolic', tr('new_tooltip'),
                      self.add_session)
@@ -138,6 +142,7 @@ class SessionPanel(Gtk.Box):
         for row in self.list.get_children():
             row.destroy()
         sessions = self._load()
+        self._show_problems()
         self.empty.set_text(
             tr('read_error' if sessions is None else 'no_sessions'))
         for session in sorted(sessions or [],
@@ -148,6 +153,18 @@ class SessionPanel(Gtk.Box):
                 self.list.select_row(row)
         self.list.show_all()
         self._update_buttons()
+
+    def _show_problems(self):
+        """Say what in the file is being ignored."""
+        try:
+            _sessions, ignored, damaged = store.read_file(data_file())
+        except OSError:
+            ignored, damaged = [], False  # already reported in the list
+        problems = [tr('damaged_file')] if damaged else []
+        if ignored:
+            problems.append(tr('ignored_entries', count=len(ignored)))
+        self.warning.set_text('\n'.join(problems))
+        self.warning.set_visible(bool(problems))
 
     def _row(self, session):
         row = Gtk.ListBoxRow()

@@ -6,9 +6,18 @@ in the system keyring through libsecret.
 
 ## Install
 
-Copy `ssh_sidebar.py` and the `ssh_sidebar_lib` folder into
-`~/.config/terminator/plugins/`, then enable **SSHSidebar** in
-Preferences > Plugins.
+```
+curl -fsSL https://raw.githubusercontent.com/andrewlinuxadmin/terminator-plugin-ssh-sidebar/refs/heads/main/install.sh | bash
+```
+
+The [script](install.sh) needs `curl`, `tar` and `python3`. It copies the plugin
+to `~/.config/terminator/plugins/` (no root needed). Then restart Terminator and,
+on a first install, enable **SSHSidebar** in *Preferences > Plugins*. Running it
+again updates the plugin and keeps the previous version in
+`~/.config/terminator/ssh_sidebar_backup/`.
+
+To install by hand, copy `ssh_sidebar.py` and the `ssh_sidebar_lib` folder into
+the plugins folder.
 
 Usage, settings, the import file format and the code layout are described in the
 [plugin documentation](ssh_sidebar_lib/README.md).
@@ -22,3 +31,12 @@ python3 -m unittest discover -s ssh_sidebar_lib/tests
 ```
 
 See [Tests](ssh_sidebar_lib/README.md#tests) for the integration tests.
+
+## License
+
+Copyright © 2026 Andrew Carlos.
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. It is distributed WITHOUT ANY WARRANTY. See [LICENSE](LICENSE).

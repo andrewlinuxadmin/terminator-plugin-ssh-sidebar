@@ -128,13 +128,16 @@ class Preference(helpers.TestCase):
 class Settings(helpers.TestCase):
     def test_defaults(self):
         self.assertEqual(settings.load(self.folder),
-                         {'language': 'system', 'open_on_start': True})
+                         dict(
+            language='system', open_on_start=True, refresh_interval=5,
+            check_updates=True))
 
     def test_changing_one_value_keeps_the_others(self):
         settings.save(self.folder, open_on_start=False)
         i18n.save(self.folder, 'de')
         self.assertEqual(settings.load(self.folder),
-                         {'language': 'de', 'open_on_start': False})
+                         dict(
+            settings.DEFAULTS, language='de', open_on_start=False))
 
     def test_wrong_types_fall_back_to_the_defaults(self):
         with open(os.path.join(self.folder, settings.FILE), 'w') as handle:

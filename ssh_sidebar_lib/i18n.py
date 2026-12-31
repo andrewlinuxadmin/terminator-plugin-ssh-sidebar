@@ -36,6 +36,11 @@ def _catalog(code):
                 _catalogs[code] = json.load(handle)
         except (OSError, ValueError):
             _catalogs[code] = {}
+        catalog = _catalogs[code]
+        # A badly written translation falls back to English
+        _catalogs[code] = {k: v for k, v in catalog.items()
+                           if isinstance(v, str)} \
+            if isinstance(catalog, dict) else {}
     return _catalogs[code]
 
 
@@ -106,4 +111,9 @@ def save(config_dir, choice):
 
 def tr(key, **values):
     text = _catalog(current()).get(key) or _catalog(BASE).get(key, key)
-    return text.format(**values) if values else text
+    if not values:
+        return text
+    try:
+        return text.format(**values)
+    except (KeyError, IndexError, ValueError):  # wrong {placeholder}
+        return _catalog(BASE).get(key, key).format(**values)

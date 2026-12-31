@@ -40,7 +40,7 @@ class Export(helpers.TestCase):
 
     def test_written_file_is_private_and_reads_back(self):
         path = os.path.join(self.folder, 'export.json')
-        store.save(path, transfer.build([self.session(options=['A=b'])])[0])
+        store.write(path, transfer.build([self.session(options=['A=b'])])[0])
         self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
         items, invalid = transfer.read(path)
         self.assertEqual((len(items), invalid), (1, 0))
@@ -72,7 +72,7 @@ class Read(helpers.TestCase):
         self.assertEqual((len(items), invalid), (1, len(bad)))
 
     def test_not_a_sessions_file(self):
-        for data in ('{broken', {}, {'sessions': []}, 5,
+        for data in ('{broken', '', {}, {'sessions': []}, 5,
                      {'format': transfer.FORMAT, 'sessions': {}}):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 self.read(data)
@@ -155,10 +155,10 @@ class Apply(helpers.TestCase):
         self.assertEqual(done['failed'], 1)
         self.assertFalse(saved['has_password'])
 
-    def test_broken_file_stops_before_the_vault(self):
-        with open(self.path, 'w') as handle:
-            handle.write('{')
-        with self.assertRaises(ValueError):
+    def test_unreadable_file_stops_before_the_vault(self):
+        os.remove(self.path)
+        os.mkdir(self.path)
+        with self.assertRaises(OSError):
             self.replace({'password': 'n'})
         self.vault.store.assert_not_called()
 

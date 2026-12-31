@@ -1,0 +1,140 @@
+"""Replace the installed plugin with a release from GitHub (no Gtk here).
+
+Only ssh_sidebar_lib/ and, if it changed, ssh_sidebar.py are installed. Nothing is
+touched unless the whole download checks out, and the previous version is kept
+in <config>/ssh_sidebar_backup.
+"""
+
+import filecmp
+import io
+import os
+import re
+import shutil
+import tarfile
+import tempfile
+import urllib.request
+
+from ssh_sidebar_lib import update
+from ssh_sidebar_lib.version import REPOSITORY, VERSION
+
+ARCHIVE = 'https://github.com/%s/archive/refs/tags/%%s.tar.gz' % REPOSITORY
+MAIN = 'ssh_sidebar.py'
+LIB = 'ssh_sidebar_lib'
+REQUIRED = (MAIN, LIB + '/__init__.py', LIB + '/version.py',
+            LIB + '/panel.py', LIB + '/sidebar.py',
+            LIB + '/translations/en.json')
+EXECUTABLE = (LIB + '/askpass.py', LIB + '/cli.py')
+MAX_BYTES = 10 * 1024 * 1024
+BACKUP = 'ssh_sidebar_backup'
+
+
+class UpdateError(Exception):
+    pass
+
+
+def plugins_folder():
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def download(tag, timeout=30):
+    if not update.parse(tag):
+        raise UpdateError('invalid version: %r' % tag)
+    request = urllib.request.Request(
+        ARCHIVE % tag, headers={'User-Agent': 'terminator-ssh-sidebar'})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        data = response.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise UpdateError('the download is too large')
+    return data
+
+
+def extract(data, folder):
+    """Write the plugin's files found in the .tar.gz below folder."""
+    total = 0
+    with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
+        for member in archive:
+            # GitHub puts everything inside a <repository>-<version>/ folder
+            name = member.name.partition('/')[2]
+            parts = name.split('/')
+            if name != MAIN and parts[0] != LIB:
+                continue
+            if member.isdir():
+                continue
+            if not member.isfile() or any(p in ('', '.', '..') for p in parts):
+                raise UpdateError('unexpected entry: ' + member.name)
+            total += member.size
+            if total > MAX_BYTES:
+                raise UpdateError('the download is too large')
+            path = os.path.join(folder, *parts)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'wb') as handle:
+                handle.write(archive.extractfile(member).read())
+            os.chmod(path, 0o755 if name in EXECUTABLE else 0o644)
+
+
+def check(folder, current=VERSION):
+    """Refuse an incomplete, broken or older download."""
+    for name in REQUIRED:
+        if not os.path.isfile(os.path.join(folder, name)):
+            raise UpdateError('missing file: ' + name)
+    for root, _folders, files in os.walk(folder):
+        for name in files:
+            if name.endswith('.py'):
+                path = os.path.join(root, name)
+                with open(path, 'rb') as handle:
+                    compile(handle.read(), path, 'exec')
+    with open(os.path.join(folder, LIB, 'version.py'),
+              encoding='utf-8') as handle:
+        found = re.search(r"^VERSION = '([\d.]+)'", handle.read(), re.M)
+    if not found or not update.newer(found.group(1), current):
+        raise UpdateError('the download is not a newer version')
+
+
+def _same_file(first, second):
+    try:
+        return filecmp.cmp(first, second, shallow=False)
+    except OSError:
+        return False
+
+
+def replace(new, plugins):
+    """Swap the installed files for the ones in new, undoing on failure.
+
+    The main file rarely changes, so most updates only replace the library.
+    """
+    names = [LIB]
+    if not _same_file(os.path.join(new, MAIN), os.path.join(plugins, MAIN)):
+        names.append(MAIN)
+    for name in names:
+        if os.path.islink(os.path.join(plugins, name)):
+            raise UpdateError(name + ' is a link; update its target instead')
+    if os.path.exists(os.path.join(plugins, '.git')):
+        raise UpdateError('this is a git checkout; use git pull')
+    backup = os.path.join(os.path.dirname(plugins), BACKUP)
+    shutil.rmtree(backup, ignore_errors=True)
+    os.makedirs(backup)
+    moved = []
+    try:
+        for name in names:
+            target = os.path.join(plugins, name)
+            os.rename(target, os.path.join(backup, name))
+            moved.append(name)
+            os.rename(os.path.join(new, name), target)
+    except OSError:
+        for name in moved:
+            target = os.path.join(plugins, name)
+            if os.path.isdir(target):
+                shutil.rmtree(target)
+            os.replace(os.path.join(backup, name), target)
+        raise
+
+
+def install(tag, plugins=None, current=VERSION):
+    plugins = plugins or plugins_folder()
+    data = download(tag)
+    # Staged next to the plugins so that the swap is made of renames
+    with tempfile.TemporaryDirectory(
+            dir=os.path.dirname(plugins), prefix='.ssh_sidebar-') as staging:
+        extract(data, staging)
+        check(staging, current)
+        replace(staging, plugins)

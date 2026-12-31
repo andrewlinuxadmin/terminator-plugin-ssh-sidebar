@@ -34,13 +34,10 @@ class Store(helpers.TestCase):
         self.assertTrue(session['id'])
         self.assertEqual(session['x11'], '')
 
-    def test_invalid_files_raise(self):
-        os.makedirs(os.path.dirname(self.path()))
-        for content in ('{broken', '{}', '[1]'):
-            with open(self.path(), 'w') as handle:
-                handle.write(content)
-            with self.assertRaises(ValueError, msg=content):
-                store.load(self.path())
+    def test_unreadable_file_raises(self):
+        os.makedirs(self.path())  # a folder where the file should be
+        with self.assertRaises(OSError):
+            store.load(self.path())
 
     def test_failed_save_keeps_the_previous_file(self):
         store.save(self.path(), [self.session()])

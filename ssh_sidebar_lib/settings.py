@@ -4,9 +4,12 @@ import json
 import os
 
 FILE = 'ssh_sidebar.json'
+MAX_INTERVAL = 86400
 DEFAULTS = {
     'language': 'system',   # 'system' or a translations/<code>.json code
     'open_on_start': True,  # show the sidebar when a window opens
+    'refresh_interval': 5,  # seconds between sessions file checks; 0 = never
+    'check_updates': True,  # look for a new release when Terminator starts
 }
 
 
@@ -19,8 +22,11 @@ def load(config_dir):
         data = {}
     if not isinstance(data, dict):
         data = {}
-    return {key: data[key] if type(data.get(key)) is type(default)
-            else default for key, default in DEFAULTS.items()}
+    values = {key: data[key] if type(data.get(key)) is type(default)
+              else default for key, default in DEFAULTS.items()}
+    if not 0 <= values['refresh_interval'] <= MAX_INTERVAL:
+        values['refresh_interval'] = DEFAULTS['refresh_interval']
+    return values
 
 
 def save(config_dir, **changes):

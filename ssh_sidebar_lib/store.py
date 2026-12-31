@@ -3,6 +3,7 @@
 import json
 import os
 import tempfile
+import time
 import uuid
 
 from ssh_sidebar_lib.i18n import tr
@@ -37,31 +38,121 @@ def new_session():
     return session
 
 
-def load(path):
-    """Return the list of sessions. ValueError if the file is invalid."""
+MAX_FAILURES = 1000
+
+
+def salvage(text):
+    """The JSON objects that can still be read from a badly formatted text."""
+    decoder = json.JSONDecoder()
+    found, failures = [], 0
+    start = text.find('{')
+    while start >= 0 and failures < MAX_FAILURES:
+        try:
+            value, end = decoder.raw_decode(text, start)
+            found.append(value)
+        except ValueError:
+            end = start + 1
+            failures += 1
+        except RecursionError:
+            break  # absurdly nested: not a sessions file, do not freeze on it
+        start = text.find('{', end)
+    return found
+
+
+def _session_from(item):
+    """The session described by an entry of the file, or None."""
+    if not isinstance(item, dict):
+        return None
+    # null is the same as absent; numbers are accepted for the numeric fields
+    session = dict(new_session(), id='')
+    session.update((k, v) for k, v in item.items() if v is not None)
+    for key in ('port', 'keepalive'):
+        if type(session[key]) is int:
+            session[key] = str(session[key])
+    if any(type(session[key]) is not type(default)
+           for key, default in DEFAULTS.items()):
+        return None
+    if (session['x11'] not in ('', 'X', 'Y')
+            or not all(isinstance(o, str) for o in session['options'])
+            or validate(session)):
+        return None
+    return session
+
+
+def read_file(path):
+    """(sessions, ignored entries, badly formatted?) from the file.
+
+    Wrong content never raises: what can be understood is used. OSError if the
+    file exists but cannot be read.
+    """
     try:
-        with open(path, encoding='utf-8') as handle:
-            data = json.load(handle)
+        with open(path, encoding='utf-8', errors='replace') as handle:
+            text = handle.read()
     except FileNotFoundError:
-        return []
-    if not isinstance(data, list) or not all(isinstance(s, dict) for s in data):
-        raise ValueError(tr('invalid_file_title') + ': ' + path)
-    sessions = []
-    for item in data:
-        session = dict(DEFAULTS, **item)
-        session['id'] = session['id'] or uuid.uuid4().hex
+        return [], [], False
+    try:
+        data = json.loads(text)
+        damaged = not isinstance(data, list)
+    except (ValueError, RecursionError):
+        data, damaged = None, bool(text.strip())
+    if isinstance(data, dict):  # a single entry, or wrapped like an export
+        wrapped = data.get('sessions')
+        items = wrapped if isinstance(wrapped, list) else [data]
+    else:
+        items = data if isinstance(data, list) else salvage(text)
+    damaged = damaged or '\ufffd' in text
+
+    sessions, ignored, ids = [], [], set()
+    for item in items:
+        session = _session_from(item)
+        if not session:
+            ignored.append(item)
+            continue
+        if not session['id'] or session['id'] in ids:
+            # Derived from the content, so it is the same on every load
+            seed = json.dumps([len(sessions), item], sort_keys=True)
+            session['id'] = uuid.uuid5(uuid.NAMESPACE_OID, seed).hex
+        ids.add(session['id'])
         sessions.append(session)
-    return sessions
+    return sessions, ignored, damaged
+
+
+def load(path):
+    """The valid sessions of the file."""
+    return read_file(path)[0]
+
+
+def _keep_copy(path):
+    """Copy a badly formatted file aside before it is rewritten."""
+    prefix = '%s.broken-%s-' % (os.path.basename(path),
+                                time.strftime('%Y%m%d-%H%M%S'))
+    with open(path, 'rb') as source:
+        content = source.read()
+    fd, _copy = tempfile.mkstemp(dir=os.path.dirname(path), prefix=prefix)
+    with os.fdopen(fd, 'wb') as handle:
+        handle.write(content)
 
 
 def save(path, sessions):
-    """Write atomically, readable by the owner only."""
+    """Replace the sessions of the file without losing what was not understood.
+
+    Ignored entries are written back, and a badly formatted file is copied to
+    <name>.broken-<time>-* first.
+    """
+    _sessions, ignored, damaged = read_file(path)
+    if damaged:
+        _keep_copy(path)
+    write(path, list(sessions) + ignored)
+
+
+def write(path, data):
+    """Write JSON atomically, readable by the owner only."""
     folder = os.path.dirname(path)
     os.makedirs(folder, exist_ok=True)
     fd, temporary = tempfile.mkstemp(dir=folder, prefix='.ssh_servers-')
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as handle:
-            json.dump(sessions, handle, ensure_ascii=False, indent=2)
+            json.dump(data, handle, ensure_ascii=False, indent=2)
             handle.write('\n')
         os.replace(temporary, path)
     except BaseException:
