@@ -6,6 +6,11 @@ in the system keyring through libsecret.
 
 ## Screenshots
 
+Open the sidebar from the terminal's context menu (right click), with
+**SSH sessions sidebar**:
+
+![Terminator's context menu with the SSH sessions sidebar entry](docs/screenshots/open-sidebar.png)
+
 The sidebar, with sessions organized in folders:
 
 ![The sidebar beside a terminal](docs/screenshots/sidebar.png)
