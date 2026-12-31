@@ -33,6 +33,7 @@ the installed copy.
 | `install.sh` | Installs or updates from the `main` branch |
 | `test.sh` | Runs the tests against a Terminator release |
 | `docs/screenshots/` | Images of the README |
+| `tools/` | Helpers for development |
 
 Only `ssh_sidebar.py` and `ssh_sidebar_lib/` are installed.
 
@@ -207,6 +208,18 @@ Wayland. Headless X11 uses Xvfb, or else the Xwayland of mutter.
 - Never use the real keyring or configuration: mock `vault` and the folder.
 - Integration scenarios are steps in `integration_driver.py`, a plugin loaded
   by a real Terminator, checked in `test_integration.py`.
+
+### Sample data
+
+To try the sidebar with many entries:
+
+```
+tools/sample-sessions.py 10 200
+```
+
+It creates 10 folders and 200 sessions with random `test-*` names through the
+command line, waits, and removes what it created when you answer `y`. It writes
+to your own sessions unless `--file` is given.
 
 ## Releases
 
