@@ -23,7 +23,8 @@ from terminatorlib.terminator import Terminator
 from terminatorlib.util import err, get_config_dir
 from terminatorlib.window import Window
 
-from ssh_sidebar_lib import fonts, i18n, icons, install, prefs_page, settings
+from ssh_sidebar_lib import fonts, i18n, icons, install, migrate, prefs_page
+from ssh_sidebar_lib import settings
 from ssh_sidebar_lib import transfer_ui, uninstall, update_ui
 from ssh_sidebar_lib.dialog import show_error
 from ssh_sidebar_lib.i18n import tr
@@ -134,6 +135,36 @@ def _open_menu(window, button):
     menu.attach_to_widget(button, None)
     menu.popup_at_widget(button, Gdk.Gravity.SOUTH_EAST,
                          Gdk.Gravity.NORTH_EAST, None)
+
+
+def upgrade_config():
+    """Convert the files of an older version, and say what was done."""
+    try:
+        result = migrate.upgrade(get_config_dir())
+    except (OSError, migrate.UpgradeError) as ex:
+        err('SSHSidebar: configuration not converted: %s' % ex)
+        _tell_later('config_upgrade_failed', str(ex))
+        return
+    if result.status != 'current' and result.backups:
+        files = '\n'.join(sorted(result.backups))
+        err('SSHSidebar: configuration %s, copies in %s' % (
+            result.status, files))
+        _tell_later('config_newer' if result.status == 'newer'
+                    else 'config_upgraded', files, version=result.version)
+
+
+def _tell_later(key, detail, **values):
+    """A message window once Terminator is running."""
+    def show():
+        dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.INFO,
+                                   text=tr(key, **values))
+        dialog.format_secondary_text(detail)
+        dialog.add_button(tr('close'), Gtk.ResponseType.CLOSE)
+        dialog.connect('response', lambda d, _response: d.destroy())
+        dialog.show()
+        return False
+
+    GLib.idle_add(show)
 
 
 def _settings():
@@ -444,6 +475,7 @@ class SSHSidebar(plugin.MenuItem):
         global _enabled
         plugin.MenuItem.__init__(self)
         _patch_window()
+        upgrade_config()  # before anything reads the settings
         prefs_page.install(_is_enabled, _save_setting, _settings)
         i18n.load(get_config_dir())
         _enabled = True

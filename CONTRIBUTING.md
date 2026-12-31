@@ -1,0 +1,228 @@
+# Developing the SSH sidebar
+
+Everything needed to change the plugin. How to use it is in the
+[plugin documentation](ssh_sidebar_lib/README.md).
+
+## Getting started
+
+The plugin is Python with Gtk 3, loaded by Terminator 2.x. There is nothing to
+build. It needs what Terminator already needs, plus OpenSSH and libsecret.
+
+```
+git clone https://github.com/andrewlinuxadmin/terminator-plugin-ssh-sidebar.git
+cd terminator-plugin-ssh-sidebar
+./test.sh
+```
+
+To try your changes, copy them over the installed plugin and use **Reload SSH
+sidebar** in the gear menu (or restart Terminator):
+
+```
+cp -r ssh_sidebar.py ssh_sidebar_lib ~/.config/terminator/plugins/
+```
+
+`cp` does not delete: after renaming or removing a file, remove the old one from
+the installed copy.
+
+## Layout of the repository
+
+| Path | Contents |
+|---|---|
+| `ssh_sidebar.py` | What Terminator loads; only imports the plugin. Keep it tiny |
+| `ssh_sidebar_lib/` | The plugin, its translations, icons and tests |
+| `install.sh` | Installs or updates from the `main` branch |
+| `test.sh` | Runs the tests against a Terminator release |
+| `docs/screenshots/` | Images of the README |
+
+Only `ssh_sidebar.py` and `ssh_sidebar_lib/` are installed.
+
+### Modules
+
+| File | Contents |
+|---|---|
+| `sidebar.py` | The plugin: attaches the sidebar to the window, menus, reload |
+| `panel.py` | Session list, context menu and connection |
+| `tree.py`, `folders.py` | Folders, search and drag and drop |
+| `dialog.py` | Session form |
+| `store.py` | `ssh_servers.json` and validation |
+| `settings.py`, `prefs_page.py` | Preferences and their page |
+| `migrate.py` | Versions of the configuration files |
+| `command.py` | Builds the `ssh` command and checks `-o` options |
+| `vault.py`, `askpass.py` | Keyring, and giving the password to `ssh` |
+| `transfer.py`, `transfer_ui.py` | Import, export and the gear menu |
+| `sshconfig.py`, `sshconfig_ui.py` | Import from `~/.ssh/config` |
+| `ssh-sidebar-cli.py`, `completion.py` | Command line and shell completion |
+| `update.py`, `install.py`, `update_ui.py`, `version.py` | Updates |
+| `uninstall.py` | Removes the plugin's files |
+| `watcher.py` | Notices changes to the sessions file |
+| `i18n.py`, `translations/` | One JSON file per language; English is the base |
+| `icons.py`, `icons/`, `menus.py`, `fonts.py`, `about.py` | Interface pieces |
+| `tests/` | Tests |
+
+## How it fits into Terminator
+
+**The sidebar.** Terminator's window takes a single child (a terminal, a split
+or the tabs). The plugin puts a `Gtk.Paned` between them, with the sidebar on
+one side. So that Terminator does not notice, `Window.add`, `remove` and
+`get_child` are redirected (see the top of `sidebar.py`). Splitting, tabs and
+zoom all go through these, so test them after touching that code.
+
+**Plugin instances.** Terminator reloads plugins for every new terminal: keep
+state in the module or in the windows, never in the plugin instance.
+
+**Reload.** *Reload SSH sidebar* drops the `ssh_sidebar_lib` modules, imports
+them again and rebuilds the sidebars. A new module must not leave timers,
+signal handlers or patches behind when it is replaced.
+
+**Preferences.** Terminator has no settings for plugins; `prefs_page.py`
+replaces `PrefsEditor.set_plugin` to draw ours.
+
+**Passwords.** They are only in the keyring. `ssh` asks `askpass.py`, which
+answers only the prompt of the destination of the session. Never write a secret
+to a file, a command line, an environment variable or a log.
+
+## Rules
+
+- Documentation, comments and commit messages are in English.
+- `ssh-sidebar-cli.py`, `askpass.py` and what they import must not load Gtk.
+- Every text of the interface goes through `tr()`, in every language file.
+- Icons are the plugin's own (`icons/`), so they look the same on every system.
+  Symbolic ones use only fills, to take the color of the theme.
+- No fixed colors: follow the system theme.
+- *About* stays the last entry of the gear menu.
+- A script meant to be run must be listed in `EXECUTABLE` of `install.py`.
+- The repository is public: no real server, user or host name in tests,
+  examples or screenshots.
+
+## Translations
+
+`translations/en.json` is the base; a missing key falls back to it. To add a
+language, copy it to `<code>.json` (for example `nl.json`) and translate the
+values, keeping the `{placeholders}`. A new text needs its key in every file:
+the tests compare the keys and placeholders with English, and check that every
+key used in the code exists.
+
+## Configuration files and their versions
+
+In `~/.config/terminator/`:
+
+| File | Contents |
+|---|---|
+| `ssh_servers.json` | Sessions |
+| `ssh_folders.json` | Folders |
+| `ssh_sidebar.json` | Preferences |
+| `ssh_sidebar_format.json` | `{"format": 1, "version": "0.4.0"}`, written by `migrate.py` |
+
+`format` numbers the shape of the other three files. It is independent of the
+plugin version and changes only when their contents do. `version` is the newest
+plugin that used that format.
+
+The sidebar (on start and on reload) and the command line (on the default
+sessions file) call `migrate.upgrade()` before reading anything:
+
+| Recorded format | What happens |
+|---|---|
+| none, no files | first install: the current format is recorded |
+| none, with files | format 1, used until 0.3.0 |
+| the current one | only the version is brought up to date |
+| older | copies `<name>.until-<version>.json`, then the steps run in order |
+| newer (a downgrade) | copies are made, nothing is converted, the user is told |
+
+A conversion changes nothing if a file cannot be parsed or a step fails, and
+puts the files back if writing fails. Existing copies are never overwritten.
+
+### Do you need a new format?
+
+Not for a new field with a default: add it to `DEFAULTS` of `store.py` (older
+files get the default) or of `settings.py`. You need one when an existing field
+is renamed, changes type or meaning, or a file is renamed or restructured.
+
+### Adding a format
+
+1. Add 1 to `FORMAT` in `migrate.py`.
+2. Write the step and register it in `STEPS` under the new number. It receives
+   `{file name: parsed JSON}` of the files that exist and changes it in place:
+
+   ```python
+   def to_2(documents):
+       for session in documents.get('ssh_servers.json', []):
+           if isinstance(session, dict) and 'keepalive' in session:
+               session['alive_interval'] = session.pop('keepalive')
+
+   STEPS = {2: to_2}
+   ```
+
+3. Accept data that is already in the new form, and entries that are wrong:
+   the files can be edited by hand.
+4. Add a test with files as the previous release wrote them.
+5. Update the import format in the plugin documentation. Exports carry
+   `config_format`, and old ones go through the same steps when imported, as a
+   `documents` holding only `ssh_servers.json`.
+
+A step must never be changed or removed once released: users jump versions.
+
+## Tests
+
+```
+./test.sh                   # latest Terminator release, downloaded apart
+./test.sh 2.1.4             # that release
+./test.sh --unit-only       # skip the tests that start Terminator
+./test.sh --visible         # windows on your screen
+./test.sh --x11             # force X11 in a Wayland session
+./test.sh --list            # number the tests
+./test.sh --test 41         # only that test
+./test.sh --terminator-latest   # print the newest Terminator release
+```
+
+`test.sh` calls `tests/with_terminator.py`. Downloads are kept in
+`~/.cache/terminator-ssh-sidebar/versions` (`--cache` changes it). The tests get
+a temporary `HOME`, temporary configuration, data and runtime folders and their
+own D-Bus session, and the script checks afterwards that no file of your
+Terminator configuration changed.
+
+To use the installed Terminator instead:
+
+```
+ssh_sidebar_lib/tests/run.py                              # unit tests
+ssh_sidebar_lib/tests/run.py --integration --headless     # plus real Terminators
+```
+
+`run.py` runs each module, and each integration scenario, in its own process
+(`-j` sets how many at once). Each test is printed as it finishes, with its
+number (`#41`), which changes only when tests are added or removed.
+
+`--headless` needs `dbus-run-session` and either `mutter` or `xvfb-run`. The
+session is detected: under X.org the tests run on X11, under Wayland on
+Wayland. Headless X11 uses Xvfb, or else the Xwayland of mutter.
+
+### Writing tests
+
+- Derive from `helpers.TestCase` (temporary folder, English) or
+  `helpers.GtkTestCase` (also windows and patches).
+- Gtk only prints an error raised in a click or timer. `helpers` collects them
+  and fails the test; do not replace `sys.excepthook`.
+- Do not use attribute names of `unittest.TestCase`, such as `self.id`.
+- Do not replace the window you are testing with a canned answer: patch only
+  `run()` of the dialog, so that its code runs.
+- Never use the real keyring or configuration: mock `vault` and the folder.
+- Integration scenarios are steps in `integration_driver.py`, a plugin loaded
+  by a real Terminator, checked in `test_integration.py`.
+
+## Releases
+
+1. Change `VERSION` in `version.py`. If the configuration format changed, check
+   step 4 above.
+2. Run `./test.sh` (and with the oldest Terminator you care about).
+3. Commit, push and publish a GitHub release tagged `v<VERSION>`.
+
+Installed plugins look at the latest release, download the archive of its tag
+and replace `ssh_sidebar.py` and `ssh_sidebar_lib/`, keeping the previous
+version in `~/.config/terminator/ssh_sidebar_backup`. The updater that runs is
+the **old** one: keep the files listed in its `REQUIRED` (`install.py`) and do
+not count on it for new steps (do them when the new version starts, as
+`make_executable` and `migrate` do). `install.sh` installs from `main`, so
+`main` should always work.
+
+## License
+
+GPL-3.0-or-later. Contributions are accepted under the same license.

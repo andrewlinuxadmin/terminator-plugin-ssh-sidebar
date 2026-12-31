@@ -14,7 +14,8 @@ if __package__ in (None, ''):  # run as a script (or through a link to it)
     sys.path.insert(
         0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
-from ssh_sidebar_lib import completion, folders, store, transfer
+from ssh_sidebar_lib import (
+        completion, folders, migrate, store, transfer)
 from ssh_sidebar_lib.version import VERSION
 
 TEXT_FIELDS = ('name', 'folder', 'port', 'user', 'identity', 'jump',
@@ -545,6 +546,16 @@ def cmd_completion(args, _path):
                                        os.path.expanduser('~')))
 
 
+def upgrade_config(folder):
+    """Convert the files of an older version before using them."""
+    result = migrate.upgrade(folder)
+    if result.status == 'upgraded' and result.backups:
+        warn('the configuration was converted; the files of version %s are '
+             'in %s' % (result.version, ', '.join(sorted(result.backups))))
+    elif result.status == 'newer':
+        warn('the configuration is of a newer version (%s)' % result.version)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:2] == ['__complete', '--']:  # asked by the completion scripts
@@ -556,6 +567,8 @@ def main(argv=None):
     args = parser().parse_args(argv)
     path = os.path.abspath(args.file)
     try:
+        if args.command != 'completion' and path == default_file():
+            upgrade_config(os.path.dirname(path))
         globals()['cmd_' + args.command](args, path)
         sys.stdout.flush()
     except (KeyboardInterrupt, EOFError):

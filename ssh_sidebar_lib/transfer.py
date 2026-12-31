@@ -7,7 +7,7 @@ new id, and a saved password is never reused for a different destination.
 import json
 import shlex
 
-from ssh_sidebar_lib import store
+from ssh_sidebar_lib import migrate, store
 from ssh_sidebar_lib.i18n import tr
 
 FORMAT = 'terminator-ssh-sidebar'
@@ -38,7 +38,7 @@ def build(sessions, lookup=None):
                     item[kind] = value
         exported.append(item)
     return {'format': FORMAT, 'version': VERSION,
-            'sessions': exported}, missing
+            'config_format': migrate.FORMAT, 'sessions': exported}, missing
 
 
 def parse_item(item):
@@ -66,6 +66,17 @@ def parse_item(item):
     return session, secrets
 
 
+def _converted(data):
+    """The sessions of an export, in the current format of the configuration."""
+    sessions = data.get('sessions')
+    since = data.get('config_format', 1)
+    if isinstance(sessions, list) and type(since) is int and since >= 1:
+        documents = {'ssh_servers.json': sessions}
+        migrate.convert(documents, since)
+        sessions = documents['ssh_servers.json']
+    return sessions
+
+
 def read(path):
     """Return (valid items, invalid count). ValueError if the file is unusable."""
     with open(path, encoding='utf-8', errors='replace') as handle:
@@ -74,7 +85,7 @@ def read(path):
     try:
         data = json.loads(text)
         if isinstance(data, dict) and data.get('format') == FORMAT:
-            data = data.get('sessions')
+            data = _converted(data)
     except (ValueError, RecursionError):
         # Badly formatted: use the entries that can still be read
         data = [item for item in store.salvage(text) if parse_item(item)]

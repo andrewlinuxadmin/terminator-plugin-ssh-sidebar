@@ -145,37 +145,6 @@ Only import files you trust: `options`, `extra_args`, `remote_command` and
 `after_command` can
 run commands when you connect.
 
-## Code layout
-
-| File | Contents |
-|---|---|
-| `../ssh_sidebar.py` | What Terminator loads; only imports the plugin |
-| `sidebar.py` | The plugin: attaches the sidebar to the window, reload |
-| `ssh-sidebar-cli.py` | Command line interface |
-| `about.py` | About window |
-| `menus.py` | Menu entries with icons |
-| `uninstall.py` | Removes the plugin's files |
-| `icons.py`, `icons/` | The plugin's own icons, the same on every system |
-| `watcher.py` | Notices changes to the sessions file |
-| `update.py`, `install.py`, `update_ui.py`, `version.py` | Updates |
-| `panel.py` | Session list, context menu and connection |
-| `dialog.py` | Session form |
-| `store.py` | `ssh_servers.json` and validation |
-| `vault.py` | Keyring access |
-| `command.py` | Builds the `ssh` command |
-| `askpass.py` | Gives the password to `ssh` |
-| `folders.py`, `tree.py` | Folders, search and drag and drop |
-| `transfer.py`, `transfer_ui.py` | Import and export |
-| `sshconfig.py`, `sshconfig_ui.py` | Import from `~/.ssh/config` |
-| `settings.py`, `prefs_page.py` | Preferences and their page |
-| `fonts.py` | Font size of the sidebar |
-| `ssh-sidebar-cli.py`, `completion.py` | Command line and shell completion |
-| `i18n.py`, `translations/` | One JSON file per language; English is the base |
-| `tests/` | Unit tests |
-
-To add a language, copy `translations/en.json` to `<code>.json` (for example
-`nl.json`) and translate the values. Keep the `{placeholders}`.
-
 ## Mistakes in the sessions file
 
 `ssh_servers.json` may be edited by hand, so mistakes do not stop the plugin:
@@ -340,6 +309,20 @@ and checked for completeness and syntax, but it is not signed.
 To publish a release, set `VERSION` in `ssh_sidebar_lib/version.py` and create a
 GitHub release tagged `v<VERSION>`.
 
+## Configuration versions
+
+The configuration files have a format number, recorded in
+`ssh_sidebar_format.json` with the newest plugin version that used them. When a
+new version changes the format, it first copies `ssh_servers.json`,
+`ssh_folders.json` and `ssh_sidebar.json` to names such as
+`ssh_servers.until-0.3.0.json`, meaning they worked up to that version, and then
+converts them. If a file cannot be read, nothing is changed. An older plugin
+that finds a newer format also keeps a copy, and says so. Passwords are in the
+keyring and are not part of this.
+
+To go back, close Terminator, rename the copies to the original names, delete
+`ssh_sidebar_format.json` and install the older version.
+
 ## Uninstall
 
 Choose *Uninstall plugin…* in the sidebar's options menu and confirm. The plugin
@@ -347,60 +330,7 @@ files are deleted and the plugin is disabled, without closing terminals. Your
 sessions (`ssh_servers.json`, `ssh_folders.json`), preferences (`ssh_sidebar.json`) and the passwords
 in the keyring are kept, so a new install finds them again.
 
-## Tests
+## Development
 
-From the repository root (from an installed copy, prefix the path with
-`plugins/`):
-
-```
-ssh_sidebar_lib/tests/run.py                              # unit tests
-ssh_sidebar_lib/tests/run.py --integration                # plus real Terminators
-ssh_sidebar_lib/tests/run.py --integration --headless     # the same, no windows
-ssh_sidebar_lib/tests/run.py --integration --headless --x11   # force X11
-```
-
-`run.py` runs each test module, and each integration scenario, in its own
-process (`-j` sets how many at once, 8 at most by default). `--headless` needs
-`dbus-run-session` and either `mutter` or `xvfb-run`.
-
-The session is detected: started under X.org the tests run on X11, under
-Wayland on Wayland. `--x11` forces X11 in a Wayland session. Headless X11 uses
-Xvfb if it is installed, otherwise the Xwayland of mutter.
-
-The result of each test is printed as soon as it finishes, with its number
-(`#41`), which changes only when tests are added or removed. `--list` prints the
-numbers and `--test 41` runs that test alone.
-
-Interface tests need a graphical session and are skipped without one. No test
-uses the real keyring or changes your configuration.
-
-The integration tests start a real Terminator, with a temporary home and
-configuration folder, to check layouts, the connection modes, reloading,
-updating, uninstalling and the startup setting.
-
-The usual `python3 -m unittest discover -s ssh_sidebar_lib/tests` also works,
-one test at a time.
-
-### Another Terminator version
-
-`with_terminator.py` runs the tests against a release of Terminator downloaded
-from GitHub, without installing it. From the repository root, `./test.sh` calls it
-with the same arguments:
-
-```
-ssh_sidebar_lib/tests/with_terminator.py              # latest release
-ssh_sidebar_lib/tests/with_terminator.py 2.1.4        # that release
-ssh_sidebar_lib/tests/with_terminator.py --unit-only  # skip the real Terminators
-ssh_sidebar_lib/tests/with_terminator.py --visible    # windows on your screen
-ssh_sidebar_lib/tests/with_terminator.py --x11        # force X11 under Wayland
-ssh_sidebar_lib/tests/with_terminator.py --list       # number the tests
-ssh_sidebar_lib/tests/with_terminator.py --test 41    # only that test
-ssh_sidebar_lib/tests/with_terminator.py --terminator-latest     # print the newest release
-```
-
-Downloads are kept in `~/.cache/terminator-ssh-sidebar/versions` (`--cache`
-changes it). The tests get a temporary `HOME`, temporary configuration, data and
-runtime folders and their own D-Bus session, and the script checks afterwards
-that no file in your Terminator configuration folder changed. Python, Gtk and
-the libraries Terminator needs still come from the system, as do `mutter` and
-`dbus-run-session`, used unless `--visible` is given.
+Code layout, tests, translations, configuration versions and releases are in
+[CONTRIBUTING.md](https://github.com/andrewlinuxadmin/terminator-plugin-ssh-sidebar/blob/main/CONTRIBUTING.md).
