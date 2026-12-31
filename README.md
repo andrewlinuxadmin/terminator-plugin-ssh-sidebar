@@ -4,6 +4,22 @@ A [Terminator](https://github.com/gnome-terminator/terminator) plugin that adds 
 sidebar to the main window to register and open SSH sessions. Passwords are kept
 in the system keyring through libsecret.
 
+## Screenshots
+
+The sidebar, with sessions organized in folders:
+
+![The sidebar beside a terminal](docs/screenshots/sidebar.png)
+
+The menu of a session:
+
+![Ways to connect in the context menu](docs/screenshots/context-menu.png)
+
+| Session form | Plugin preferences |
+|---|---|
+| ![Editing a session](docs/screenshots/session-form.png) | ![Settings in Terminator's preferences](docs/screenshots/preferences.png) |
+
+The sessions and servers shown are examples.
+
 ## Install
 
 ```
