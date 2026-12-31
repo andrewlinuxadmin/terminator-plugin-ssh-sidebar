@@ -40,6 +40,7 @@ Session names are unique (case and surrounding spaces are ignored).
 |---|---|---|
 | Language | System default | Languages without a translation show English |
 | Open the sidebar when Terminator starts | on | Applies to windows opened from then on |
+| Keep only one folder open at a time | off | Turning it on leaves the first open folder |
 
 They are stored in `~/.config/terminator/ssh_sidebar.json`:
 
@@ -178,6 +179,12 @@ Folders have one level. The session keeps its folder in `ssh_servers.json`; the
 list of folders (with the empty ones) is in `ssh_folders.json`. Exports keep the
 folder of each session, but not empty folders. On the command line:
 `ssh-sidebar-cli.py add NAME HOST --folder Servers`.
+
+The two buttons beside the search field open or close every folder. With *Keep
+only one folder open at a time* (in the plugin's preferences), opening a folder
+closes the others, and *Open all folders* is disabled.
+
+A long list scrolls, also while you drag a session to its top or bottom edge.
 
 ## Hosts from `~/.ssh/config`
 

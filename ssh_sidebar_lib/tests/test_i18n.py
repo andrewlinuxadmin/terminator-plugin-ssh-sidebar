@@ -131,7 +131,7 @@ class Settings(helpers.TestCase):
                          dict(
             language='system', open_on_start=True, refresh_interval=5,
             font_size=0,
-            check_updates=True))
+            check_updates=True, single_folder=False))
 
     def test_changing_one_value_keeps_the_others(self):
         settings.save(self.folder, open_on_start=False)

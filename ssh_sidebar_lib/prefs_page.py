@@ -70,6 +70,12 @@ def build(values, on_change):
     row.pack_start(font, False, False, 0)
     page.pack_start(row, False, False, 0)
 
+    single = Gtk.CheckButton(label=tr('single_folder'),
+                             active=values['single_folder'])
+    single.connect('toggled', lambda check: on_change(
+        'single_folder', check.get_active()))
+    page.pack_start(single, False, False, 0)
+
     updates = Gtk.CheckButton(label=tr('check_updates'),
                               active=values['check_updates'])
     updates.connect('toggled', lambda check: on_change(
@@ -83,6 +89,7 @@ def build(values, on_change):
     page.refresh_interval = interval
     page.check_updates = updates
     page.font_size = font
+    page.single_folder = single
     page.show_all()
     return page
 

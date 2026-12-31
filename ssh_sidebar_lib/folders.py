@@ -71,6 +71,23 @@ def set_collapsed(data_file, name, collapsed):
     _write(data_file, found)
 
 
+def set_all_collapsed(data_file, collapsed, opened=None):
+    """Close or open every folder; "opened" names one to leave open."""
+    every = load(data_file, store.load(data_file))
+    key = None if opened is None else store.name_key(opened)
+    for folder in every:
+        folder['collapsed'] = collapsed and store.name_key(folder['name']) != key
+    _write(data_file, {store.name_key(f['name']): f for f in every})
+
+
+def keep_one_open(data_file):
+    """Close all but the first open folder."""
+    every = load(data_file, store.load(data_file))
+    opened = [f['name'] for f in every if not f['collapsed']]
+    if len(opened) > 1:
+        set_all_collapsed(data_file, True, opened[0])
+
+
 def _refile(data_file, name, new_name):
     """Change the folder of every session of a folder."""
     sessions = store.load(data_file)

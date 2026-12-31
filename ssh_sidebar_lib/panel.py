@@ -7,7 +7,8 @@ from gi.repository import Gdk, GLib, Gtk
 from terminatorlib.terminator import Terminator
 from terminatorlib.util import err, get_config_dir
 
-from ssh_sidebar_lib import command, folders, icons, menus, store, tree, vault
+from ssh_sidebar_lib import command, folders, icons, menus, settings, store
+from ssh_sidebar_lib import tree, vault
 from ssh_sidebar_lib.dialog import SessionDialog, show_error
 from ssh_sidebar_lib.i18n import tr
 
@@ -111,7 +112,16 @@ class SessionPanel(Gtk.Box):
         self.search.connect('activate', self._connect_first)
         self.search.connect('icon-press', self._clear_search)
         self.search.connect('key-press-event', self._on_search_key)
-        self.pack_start(self.search, False, False, 0)
+        top = Gtk.Box(spacing=4)
+        top.pack_start(self.search, True, True, 0)
+        self.search.set_width_chars(8)
+        self.expand_button = self._button(
+            top, 'expand-all', tr('expand_all'),
+            lambda: self._set_all_collapsed(False), expand=False)
+        self.collapse_button = self._button(
+            top, 'collapse-all', tr('collapse_all'),
+            lambda: self._set_all_collapsed(True), expand=False)
+        self.pack_start(top, False, False, 0)
 
         self.list = Gtk.ListBox(activate_on_single_click=False)
         self.list.connect('row-activated', self._on_activated)
@@ -126,6 +136,10 @@ class SessionPanel(Gtk.Box):
 
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        # A bar always in sight when the list does not fit, not the thin one
+        # that only appears under the pointer
+        scroll.set_overlay_scrolling(False)
+        self.scroll = scroll
         scroll.add(self.list)
         self.pack_start(scroll, True, True, 0)
 
@@ -149,11 +163,11 @@ class SessionPanel(Gtk.Box):
         self.pack_start(bar, False, False, 0)
         self.refresh()
 
-    def _button(self, bar, icon, tooltip, action):
+    def _button(self, bar, icon, tooltip, action, expand=True):
         button = icons.button(icon)
         button.set_tooltip_text(tooltip)
         button.connect('clicked', lambda _button: action())
-        bar.pack_start(button, True, True, 0)
+        bar.pack_start(button, expand, expand, 0)
         return button
 
     def _load(self):
@@ -185,6 +199,19 @@ class SessionPanel(Gtk.Box):
                 self.list.select_row(row)
         self.list.show_all()
         self._update_buttons()
+        self._update_folder_buttons(listed, searching)
+
+    def _single_folder(self):
+        return settings.load(os.path.dirname(data_file()))['single_folder']
+
+    def _update_folder_buttons(self, listed, searching):
+        """Only with folders; a search opens them all by itself."""
+        for button in (self.expand_button, self.collapse_button):
+            button.set_visible(bool(listed))
+            button.set_no_show_all(not listed)
+        usable = not searching
+        self.collapse_button.set_sensitive(usable)
+        self.expand_button.set_sensitive(usable and not self._single_folder())
 
     def _show_problems(self):
         """Say what in the file is being ignored."""
@@ -271,8 +298,15 @@ class SessionPanel(Gtk.Box):
         sessions = self._load() or []
         folder = next((f for f in folders.load(data_file(), sessions)
                        if f['name'] == name), None)
-        if folder and not self.search.get_text().strip():
+        if not folder or self.search.get_text().strip():
+            return
+        if folder['collapsed'] and self._single_folder():
+            self._change(folders.set_all_collapsed, True, name)
+        else:
             self._change(folders.set_collapsed, name, not folder['collapsed'])
+
+    def _set_all_collapsed(self, collapsed):
+        self._change(folders.set_all_collapsed, collapsed)
 
     def move_session(self, session_id, name):
         self._change(folders.move, session_id, name)
@@ -305,6 +339,8 @@ class SessionPanel(Gtk.Box):
         if name is None:
             return None
         if self._change(folders.create, name):
+            if self._single_folder():  # the new folder is the open one
+                self._change(folders.set_all_collapsed, True, name)
             return name
         self._refuse_name(name)
         return None

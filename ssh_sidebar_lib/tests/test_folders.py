@@ -7,7 +7,7 @@ from unittest import mock
 
 import helpers
 from helpers import GtkTestCase, pump, texts, walk
-from ssh_sidebar_lib import folders, store, transfer, tree
+from ssh_sidebar_lib import folders, settings, store, transfer, tree
 
 if helpers.has_display():
     from gi.repository import Gdk, Gtk
@@ -289,6 +289,7 @@ class DragAndKeys(GtkTestCase):
         connected = {}
         listbox = mock.Mock()
         listbox.connect.side_effect = connected.__setitem__
+        listbox.get_ancestor.return_value = None  # not in a scrolled window
         tree.accept_drops(listbox, mock.Mock())
         return listbox, connected
 
@@ -343,6 +344,163 @@ class DragAndKeys(GtkTestCase):
         sidebar_panel._move_to_new_folder('1')
         sidebar_panel._move_to_new_folder('1')  # cancelled
         self.assertEqual(store.load(data)[0]['folder'], 'new')
+
+
+class AllFolders(helpers.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.data = os.path.join(self.folder, 'ssh_servers.json')
+        store.save(self.data, [self.session(name='a', folder='A'),
+                               self.session(name='b', folder='B')])
+        folders.create(self.data, 'C')
+
+    def opened(self):
+        return [f['name'] for f in folders.load(self.data,
+                                                store.load(self.data))
+                if not f['collapsed']]
+
+    def test_close_and_open_all(self):
+        folders.set_all_collapsed(self.data, True)
+        self.assertEqual(self.opened(), [])
+        folders.set_all_collapsed(self.data, False)
+        self.assertEqual(self.opened(), ['A', 'B', 'C'])
+        folders.set_all_collapsed(self.data, True, 'b')
+        self.assertEqual(self.opened(), ['B'])
+
+    def test_keep_one_open(self):
+        folders.keep_one_open(self.data)
+        self.assertEqual(self.opened(), ['A'])
+        folders.set_all_collapsed(self.data, True)
+        folders.keep_one_open(self.data)
+        self.assertEqual(self.opened(), [])
+
+
+@helpers.needs_display
+class ManySessions(GtkTestCase):
+    def setUp(self):
+        super().setUp()
+        self.data = os.path.join(self.folder, 'ssh_servers.json')
+        store.save(self.data, [self.session(name='s%03d' % i,
+                                            folder='f%d' % (i % 8))
+                               for i in range(120)])
+        self.patch(panel, 'data_file', return_value=self.data)
+        self.patch(panel, 'refresh_all', lambda: self.panel.refresh())
+        self.win = self.window()
+        self.panel = panel.SessionPanel(self.win)
+        self.win.add(self.panel)
+        self.win.set_default_size(250, 400)
+        self.win.show_all()
+        pump(400)
+        self.adjustment = self.panel.scroll.get_vadjustment()
+
+    def folder_row(self, name):
+        return next(r for r in self.panel.list.get_children()
+                    if not r.session_id and r.folder == name)
+
+    def opened(self):
+        return [f['name'] for f in folders.load(self.data,
+                                                store.load(self.data))
+                if not f['collapsed']]
+
+    def scroll_to(self, value):
+        self.adjustment.set_value(value)
+        pump(100)
+
+    def test_the_list_scrolls_with_a_bar_in_sight(self):
+        self.assertGreater(self.adjustment.get_upper(),
+                           self.adjustment.get_page_size() * 5)
+        self.assertFalse(self.panel.scroll.get_overlay_scrolling())
+        self.assertTrue(self.panel.scroll.get_vscrollbar().get_mapped())
+        self.scroll_to(10 ** 6)
+        last = self.panel.list.get_children()[-1].get_allocation()
+        self.assertAlmostEqual(
+            self.adjustment.get_value() + self.adjustment.get_page_size(),
+            last.y + last.height, delta=2)
+
+    def test_reloading_keeps_the_position(self):
+        self.scroll_to(900)
+        self.panel.refresh()
+        pump(200)
+        self.assertEqual(self.adjustment.get_value(), 900)
+
+    def test_dragging_to_an_edge_scrolls(self):
+        scrolling = tree._AutoScroll(self.panel.list)
+        self.addCleanup(scrolling.stop)
+        self.scroll_to(500)
+        page = self.adjustment.get_page_size()
+        scrolling.pointer(500 + page - 5)
+        pump(200)
+        lower = self.adjustment.get_value()
+        self.assertGreater(lower, 500)
+        scrolling.pointer(lower + 5)
+        pump(200)
+        self.assertLess(self.adjustment.get_value(), lower)
+        scrolling.pointer(self.adjustment.get_value() + page / 2)
+        stopped = self.adjustment.get_value()
+        pump(150)
+        self.assertEqual(self.adjustment.get_value(), stopped)
+
+    def test_buttons_close_and_open_all(self):
+        self.panel.collapse_button.clicked()
+        self.assertEqual(self.opened(), [])
+        self.assertEqual(len(self.panel.list.get_children()), 9)  # + heading
+        self.panel.expand_button.clicked()
+        self.assertEqual(len(self.opened()), 8)
+        self.panel.search.set_text('s00')
+        self.assertFalse(self.panel.collapse_button.get_sensitive())
+        self.assertFalse(self.panel.expand_button.get_sensitive())
+
+    def test_one_folder_open_at_a_time(self):
+        settings.save(self.folder, single_folder=True)
+        self.panel.collapse_button.clicked()
+        self.assertFalse(self.panel.expand_button.get_sensitive())
+        for name in ('f2', 'f5'):
+            self.panel.list.emit('row-activated', self.folder_row(name))
+            self.assertEqual(self.opened(), [name])
+        self.panel.list.emit('row-activated', self.folder_row('f5'))
+        self.assertEqual(self.opened(), [])
+        self.panel.list.emit('row-activated', self.folder_row('f1'))
+        self.patch(panel.SessionPanel, '_ask_name', return_value='new')
+        self.panel.add_folder()
+        self.assertEqual(self.opened(), ['new'])
+
+    def test_without_the_option_folders_stay_open(self):
+        self.panel.collapse_button.clicked()
+        for name in ('f2', 'f5'):
+            self.panel.list.emit('row-activated', self.folder_row(name))
+        self.assertEqual(self.opened(), ['f2', 'f5'])
+
+    def test_no_folder_no_buttons(self):
+        os.unlink(folders.path_for(self.data)) if os.path.exists(
+            folders.path_for(self.data)) else None
+        store.save(self.data, [self.session()])
+        self.panel.refresh()
+        self.assertFalse(self.panel.collapse_button.get_visible())
+        self.assertFalse(self.panel.expand_button.get_visible())
+
+
+@helpers.needs_display
+class SingleFolderPreference(GtkTestCase):
+    def test_turning_it_on_leaves_one_folder_open(self):
+        from ssh_sidebar_lib import prefs_page, sidebar
+        data = os.path.join(self.folder, 'ssh_servers.json')
+        store.save(data, [self.session(name='a', folder='A'),
+                          self.session(name='b', folder='B')])
+        self.patch(sidebar, 'data_file', return_value=data)
+        self.patch(sidebar, 'get_config_dir', return_value=self.folder)
+        refreshed = self.patch(sidebar, 'refresh_all')
+        changed = []
+        page = prefs_page.build(settings.load(self.folder),
+                                lambda *a: changed.append(a))
+        self.assertFalse(page.single_folder.get_active())
+        page.single_folder.set_active(True)
+        self.assertEqual(changed, [('single_folder', True)])
+        sidebar._save_setting(*changed[0])
+        self.assertTrue(settings.load(self.folder)['single_folder'])
+        self.assertEqual([f['collapsed'] for f in
+                          folders.load(data, store.load(data))],
+                         [False, True])
+        refreshed.assert_called()
 
 
 if __name__ == '__main__':

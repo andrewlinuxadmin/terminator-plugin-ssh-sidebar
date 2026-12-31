@@ -12,6 +12,7 @@ DEFAULTS = {
     'refresh_interval': 5,  # seconds between sessions file checks; 0 = never
     'check_updates': True,  # look for a new release when Terminator starts
     'font_size': 0,         # of the sidebar, in points; 0 = system's
+    'single_folder': False,  # opening a folder closes the others
 }
 
 

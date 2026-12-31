@@ -116,6 +116,52 @@ def _drag_begin(widget, context, name):
     widget.drag_icon = window  # keep it while dragging
 
 
+EDGE = 32  # pixels from the top or bottom that scroll while dragging
+STEP = 12
+
+
+class _AutoScroll:
+    """Scroll the list while something is dragged near its top or bottom."""
+
+    def __init__(self, listbox):
+        self.listbox = listbox
+        self.direction = 0
+        self.timer = None
+
+    def _adjustment(self):
+        scroll = self.listbox.get_ancestor(Gtk.ScrolledWindow)
+        return scroll.get_vadjustment() if scroll else None
+
+    def pointer(self, y):
+        """y is in the list's own coordinates."""
+        adjustment = self._adjustment()
+        if not adjustment:
+            return
+        seen = y - adjustment.get_value()
+        if seen < EDGE:
+            self.direction = -1
+        elif seen > adjustment.get_page_size() - EDGE:
+            self.direction = 1
+        else:
+            self.stop()
+            return
+        if not self.timer:
+            self.timer = GLib.timeout_add(30, self._tick)
+
+    def _tick(self):
+        adjustment = self._adjustment()
+        if not adjustment:
+            self.timer = None
+            return False
+        adjustment.set_value(adjustment.get_value() + self.direction * STEP)
+        return True
+
+    def stop(self):
+        if self.timer:
+            GLib.source_remove(self.timer)
+            self.timer = None
+
+
 def accept_drops(listbox, move):
     """Call move(session_id, folder) when a session is dropped on the list.
 
@@ -126,7 +172,10 @@ def accept_drops(listbox, move):
         row = listbox.get_row_at_y(y)
         return row, (row.folder if row else '')
 
+    scrolling = _AutoScroll(listbox)
+
     def motion(_list, context, _x, y, time):
+        scrolling.pointer(y)
         row, _folder = folder_at(y)
         if row:
             listbox.drag_highlight_row(row)
@@ -146,8 +195,12 @@ def accept_drops(listbox, move):
     listbox.drag_dest_set(Gtk.DestDefaults.DROP, _targets(),
                           Gdk.DragAction.MOVE)
     listbox.connect('drag-motion', motion)
-    listbox.connect('drag-leave',
-                    lambda *_args: listbox.drag_unhighlight_row())
+    def leave(*_args):  # also just before a drop
+        scrolling.stop()
+        listbox.drag_unhighlight_row()
+
+    listbox.connect('drag-leave', leave)
+    listbox.connect('destroy', lambda *_args: scrolling.stop())
     listbox.connect('drag-drop', lambda widget, context, _x, _y, time: (
         widget.drag_get_data(context, Gdk.Atom.intern(DRAG, False), time)
         or True))

@@ -23,7 +23,7 @@ from terminatorlib.terminator import Terminator
 from terminatorlib.util import err, get_config_dir
 from terminatorlib.window import Window
 
-from ssh_sidebar_lib import fonts, i18n, icons, install, migrate, prefs_page
+from ssh_sidebar_lib import folders, fonts, i18n, icons, install, migrate, prefs_page
 from ssh_sidebar_lib import settings
 from ssh_sidebar_lib import transfer_ui, uninstall, update_ui
 from ssh_sidebar_lib.dialog import show_error
@@ -184,8 +184,19 @@ def _save_setting(key, value):
         _rebuild_sidebars()
     elif key == 'refresh_interval':
         _watch_sessions()
+    elif key == 'single_folder':
+        _apply_single_folder(value)
     elif key == 'font_size':
         fonts.apply(Gdk.Screen.get_default(), value)
+
+
+def _apply_single_folder(enabled):
+    if enabled:
+        try:
+            folders.keep_one_open(data_file())
+        except (OSError, ValueError) as ex:
+            show_error(None, tr('save_failed'), str(ex))
+    refresh_all()
 
 
 def _watch_sessions():
