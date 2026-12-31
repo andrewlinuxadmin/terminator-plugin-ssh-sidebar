@@ -64,7 +64,7 @@ class Askpass(helpers.TestCase):
         session = self.session(user='me', has_password=True)
         data = os.path.join(self.folder, 'ssh_servers.json')
         store.save(data, [session])
-        self.id = session['id']
+        self.session_id = session['id']
         self.patch(mock.patch.dict(os.environ, {
             'SSH_SIDEBAR_FILE': data, 'SSH_SIDEBAR_SESSION': session['id'],
             'XDG_RUNTIME_DIR': self.folder, 'LANG': 'C'}))
@@ -90,7 +90,7 @@ class Askpass(helpers.TestCase):
 
     def test_secret_is_given_only_once_per_ssh(self):
         self.assertEqual(self.answer(), (0, 's3cret\n'))
-        self.lookup.assert_called_once_with(self.id, 'password')
+        self.lookup.assert_called_once_with(self.session_id, 'password')
         self.assertEqual(self.answer(), (0, 'typed\n'))
 
     def test_other_prompts_are_asked_on_the_terminal(self):

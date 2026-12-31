@@ -52,6 +52,24 @@ def build(values, on_change):
     row.pack_start(interval, False, False, 0)
     page.pack_start(row, False, False, 0)
 
+    row = Gtk.Box(spacing=10)
+    row.pack_start(Gtk.Label(label=tr('font_size')), False, False, 0)
+    font = Gtk.SpinButton.new_with_range(0, settings.MAX_FONT, 1)
+    font.set_value(values['font_size'])
+    previous = [values['font_size']]
+
+    def font_changed(spin):
+        size = spin.get_value_as_int()
+        if 0 < size < settings.MIN_FONT:  # skip the sizes too small to read
+            spin.set_value(0 if previous[0] else settings.MIN_FONT)
+            return
+        previous[0] = size
+        on_change('font_size', size)
+
+    font.connect('value-changed', font_changed)
+    row.pack_start(font, False, False, 0)
+    page.pack_start(row, False, False, 0)
+
     updates = Gtk.CheckButton(label=tr('check_updates'),
                               active=values['check_updates'])
     updates.connect('toggled', lambda check: on_change(
@@ -64,6 +82,7 @@ def build(values, on_change):
     page.open_on_start = startup
     page.refresh_interval = interval
     page.check_updates = updates
+    page.font_size = font
     page.show_all()
     return page
 
@@ -102,6 +121,20 @@ def show(editor, plugin_name, enabled, on_change, read):
                 editor, plugin_name, enabled, on_change, read))
 
     _replace_content(editor, build(read(), changed))
+
+
+def open_preferences(terminal):
+    """Terminator's preferences, on the Plugins tab with this plugin chosen."""
+    editor = PrefsEditor(terminal)
+    plugins = editor.builder.get_object('pluginlist')
+    notebook = editor.builder.get_object('notebook1')
+    for number in range(notebook.get_n_pages()):
+        if plugins.is_ancestor(notebook.get_nth_page(number)):
+            notebook.set_current_page(number)
+    row = editor.pluginiters.get(PLUGIN)
+    if row:
+        plugins.get_selection().select_iter(row)
+    return editor
 
 
 def install(enabled, on_change, read):

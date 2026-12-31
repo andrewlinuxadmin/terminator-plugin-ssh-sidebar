@@ -19,9 +19,11 @@ def show_error(parent, title, detail):
 
 
 class SessionDialog:
-    def __init__(self, parent, session):
+    def __init__(self, parent, session, folders=()):
+        self.folders = list(folders)
         self.session = session
         self.widgets = {}
+        self.labels = {}  # widget placed in a row -> its label
         self.dialog = Gtk.Dialog(
             title=tr('dlg_edit' if session['name'] else 'dlg_new'),
             transient_for=parent, modal=True)
@@ -41,6 +43,8 @@ class SessionDialog:
         self.preview.set_line_wrap_mode(2)  # wrap at any character
         self.preview.set_max_width_chars(60)
 
+        self._add_help()
+
         area = self.dialog.get_content_area()
         area.set_spacing(8)
         area.set_border_width(8)
@@ -48,6 +52,18 @@ class SessionDialog:
         area.pack_start(self.preview, False, False, 0)
         area.show_all()
         self._update_preview()
+
+    def _add_help(self):
+        """A tooltip on every field and on its label."""
+        for key, widget in self.widgets.items():
+            text = tr('help_' + ('forget' if key.startswith('forget_')
+                                 else key))
+            widget.set_tooltip_text(text)
+            label = self.labels.get(widget) or self.labels.get(
+                widget.get_parent())  # text areas sit in a scrolled window
+            if label:
+                label.set_tooltip_text(text)
+        self.preview.set_tooltip_text(tr('help_preview'))
 
     # Building --------------------------------------------------------------
 
@@ -60,11 +76,27 @@ class SessionDialog:
     def _row(self, grid, label, widget, extra=None):
         row = len(grid.get_children())  # always below what is already there
         if label:
-            grid.attach(Gtk.Label(label=label, xalign=0), 0, row, 1, 1)
+            self.labels[widget] = Gtk.Label(label=label, xalign=0)
+            grid.attach(self.labels[widget], 0, row, 1, 1)
         widget.set_hexpand(True)
         grid.attach(widget, 1, row, 1 if extra else 2, 1)
         if extra:
             grid.attach(extra, 2, row, 1, 1)
+
+    def _folder(self, grid):
+        combo = Gtk.ComboBoxText(hexpand=True)
+        combo.append('', tr('no_folder'))
+        current = self.session['folder']
+        names = list(self.folders)
+        same = [n for n in names
+                if store.name_key(n) == store.name_key(current)]
+        if current and not same:
+            names.append(current)
+        for name in names:
+            combo.append(name, name)
+        combo.set_active_id(same[0] if same else current)
+        self._row(grid, tr('folder'), combo)
+        self.widgets['folder'] = combo
 
     def _entry(self, grid, key, label, placeholder='', extra=None):
         entry = Gtk.Entry(text=self.session[key],
@@ -99,6 +131,7 @@ class SessionDialog:
     def _connection_page(self, tabs):
         grid = self._page(tabs, tr('tab_connection'))
         self._entry(grid, 'name', tr('name'))
+        self._folder(grid)
         self._entry(grid, 'host', tr('host'), tr('host_hint'))
         self._entry(grid, 'port', tr('port'), '22')
         self._entry(grid, 'user', tr('user'), tr('user_hint'))
@@ -107,7 +140,20 @@ class SessionDialog:
         identity = self._entry(grid, 'identity', tr('identity'),
                                tr('identity_hint'), browse)
         browse.connect('clicked', self._choose_file, identity)
+        browse.set_tooltip_text(tr('help_browse'))
         self._secret(grid, 'passphrase', 'has_passphrase', tr('passphrase'))
+        self._description(grid)
+
+    def _description(self, grid):
+        view = Gtk.TextView(accepts_tab=False,
+                            wrap_mode=Gtk.WrapMode.WORD_CHAR)
+        view.get_buffer().set_text(self.session['description'])
+        scroll = Gtk.ScrolledWindow(hexpand=True,
+                                    shadow_type=Gtk.ShadowType.IN)
+        scroll.set_min_content_height(80)
+        scroll.add(view)
+        self.widgets['description'] = view
+        self._row(grid, tr('description'), scroll)
 
     def _options_page(self, tabs):
         grid = self._page(tabs, tr('tab_options'))
@@ -179,7 +225,11 @@ class SessionDialog:
             session[key] = self._text(key).strip()
         for key in ('agent', 'compress', 'verbose'):
             session[key] = self.widgets[key].get_active()
+        session['folder'] = self.widgets['folder'].get_active_id() or ''
         session['x11'] = self.widgets['x11'].get_active_id() or ''
+        notes = self.widgets['description'].get_buffer()
+        session['description'] = notes.get_text(*notes.get_bounds(),
+                                                False).strip()
         buffer = self.widgets['options'].get_buffer()
         text = buffer.get_text(*buffer.get_bounds(), False)
         session['options'] = [line.strip() for line in text.splitlines()
@@ -218,7 +268,8 @@ class SessionDialog:
         while self.dialog.run() == Gtk.ResponseType.OK:
             try:
                 session = self.read()
-                problem = store.validate(session)
+                problem = (command.check_options(session['options'])
+                           or store.validate(session))
                 if not problem:
                     shlex.split(session['extra_args'])
                     problem = check(session) if check else None

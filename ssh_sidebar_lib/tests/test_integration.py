@@ -14,13 +14,16 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 import helpers
 from ssh_sidebar_lib import store
 
-TERMINATOR = shutil.which('terminator')
+# with_terminator.py points to a downloaded release
+CHOSEN = os.environ.get('SSH_SIDEBAR_TERMINATOR')
+TERMINATOR = CHOSEN or shutil.which('terminator')
 CONFIG = """[global_config]
   enabled_plugins = SSHSidebar, ZDriver
   ask_before_closing = never
@@ -70,8 +73,9 @@ def run_scenario(name, preferences=None):
             LANG='C.UTF-8', LANGUAGE='', LC_ALL='C.UTF-8',
             PYTHONDONTWRITEBYTECODE='1',
             DRIVER_RESULT=result, DRIVER_SCENARIO=name)
+        command = [sys.executable, CHOSEN] if CHOSEN else [TERMINATOR]
         done = subprocess.run(
-            [TERMINATOR, '--no-dbus'], env=environment, cwd=home,
+            [*command, '--no-dbus'], env=environment, cwd=home,
             capture_output=True, text=True, timeout=90)
         if not os.path.exists(result):
             raise AssertionError('no report from Terminator:\n' + done.stderr)
@@ -79,6 +83,14 @@ def run_scenario(name, preferences=None):
             report = json.load(handle)
     if 'error' in report:
         raise AssertionError(report['error'])
+    if CHOSEN and not report['library'].startswith(os.path.dirname(CHOSEN)):
+        raise AssertionError('another Terminator ran: ' + report['library'])
+    # An error in a click or timer does not stop Terminator: look for it.
+    # (Tracebacks of Terminator itself are not ours to fail on.)
+    ours = [block for block in done.stderr.split('Traceback ')[1:]
+            if 'ssh_sidebar' in block or 'zz_driver' in block]
+    if ours:
+        raise AssertionError('Traceback ' + '\nTraceback '.join(ours))
     return report
 
 
@@ -120,6 +132,8 @@ class TerminatorTest(unittest.TestCase):
                 self.assertEqual(seen['terminals'], terminals)
                 self.assertTrue(seen['new_terminal_ran_ssh'])
         self.assertEqual(report['tab_labels'][-1], 'closed port')
+        # Only the two terminals of the group connected again
+        self.assertEqual(sorted(report['group']), [0, 0, 1, 1])
 
     def test_reload_keeps_terminals_and_survives_a_broken_file(self):
         report = run_scenario('reload')
@@ -162,6 +176,11 @@ class TerminatorTest(unittest.TestCase):
         report = run_scenario('watch', {'refresh_interval': 1})
         self.assertEqual(report['before'], ['closed port'])
         self.assertEqual(report['after'], ['closed port', 'from cli'])
+
+    def test_menu_shortcut_to_the_preferences(self):
+        report = run_scenario('preferences')
+        self.assertEqual(report['preferences'],
+                         {'selected': 'SSHSidebar', 'our_options': True})
 
     def test_startup_setting(self):
         for preference, visible in ((True, True), (False, False)):

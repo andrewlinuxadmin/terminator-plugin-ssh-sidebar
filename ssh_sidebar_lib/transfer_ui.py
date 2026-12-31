@@ -4,7 +4,11 @@ import time
 
 from gi.repository import Gtk
 
-from ssh_sidebar_lib import about, menus, store, transfer, update_ui, vault
+from terminatorlib.terminator import Terminator
+
+from ssh_sidebar_lib import (
+    about, menus, prefs_page, sshconfig_ui, store, transfer, update_ui)
+from ssh_sidebar_lib import vault
 from ssh_sidebar_lib.dialog import show_error
 from ssh_sidebar_lib.i18n import tr
 from ssh_sidebar_lib.panel import data_file, refresh_all
@@ -18,17 +22,29 @@ def build_menu(window, reload, uninstall):
     return menus.build((
         (tr('menu_import'), 'import',
          lambda: import_sessions(window)),
+        (tr('menu_ssh_config'), 'import',
+         lambda: sshconfig_ui.import_ssh_config(
+             window, _conflict_resolver, _message)),
         (tr('menu_export'), 'export',
          lambda: export_sessions(window)),
         None,
         (tr('menu_update'), 'update',
          lambda: update_ui.check(window, True, reload)),
+        (tr('menu_preferences'), 'settings', lambda: preferences(window)),
         (tr('menu_reload'), 'reload', reload),
-        (tr('menu_about'), 'about',
-         lambda: about.show(window)),
         None,
         (tr('menu_uninstall'), 'uninstall', uninstall),
+        None,
+        (tr('menu_about'), 'about', lambda: about.show(window)),  # always last
     ))
+
+
+def preferences(window):
+    """Open the plugin's page of Terminator's preferences."""
+    terminals = [t for t in Terminator().terminals
+                 if t.get_toplevel() is window]
+    if terminals:  # the preferences window needs one
+        prefs_page.open_preferences(terminals[0])
 
 
 def _message(parent, text, detail, buttons, extra=None):

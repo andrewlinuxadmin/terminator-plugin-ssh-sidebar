@@ -14,9 +14,12 @@ def path(name):
     return os.path.join(FOLDER, name + '-symbolic.svg')
 
 
+def gicon(name):
+    return Gio.FileIcon.new(Gio.File.new_for_path(path(name)))
+
+
 def image(name, size=Gtk.IconSize.MENU):
-    icon = Gio.FileIcon.new(Gio.File.new_for_path(path(name)))
-    return Gtk.Image.new_from_gicon(icon, size)
+    return Gtk.Image.new_from_gicon(gicon(name), size)
 
 
 def button(name, size=Gtk.IconSize.BUTTON):

@@ -27,7 +27,7 @@ Usage, settings, the import file format and the code layout are described in the
 Run the tests from the repository root:
 
 ```
-python3 -m unittest discover -s ssh_sidebar_lib/tests
+ssh_sidebar_lib/tests/run.py
 ```
 
 See [Tests](ssh_sidebar_lib/README.md#tests) for the integration tests.

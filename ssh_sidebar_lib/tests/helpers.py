@@ -6,6 +6,7 @@ No test touches the real keyring or the user's configuration files.
 import os
 import sys
 import tempfile
+import traceback
 import unittest
 from unittest import mock
 
@@ -15,11 +16,31 @@ sys.path.insert(0, PLUGINS)
 
 from ssh_sidebar_lib import i18n, store  # noqa: E402
 
+# Gtk only prints an error raised in a click or timer and carries on, so a test
+# would pass. Collect them here; each test fails if there was any.
+CALLBACK_ERRORS = []
+
+
+def _collect(kind, value, trace):
+    CALLBACK_ERRORS.append(''.join(
+        traceback.format_exception(kind, value, trace)))
+
+
+sys.excepthook = _collect
+
 
 class TestCase(unittest.TestCase):
     """Each test starts in English with its own temporary folder."""
 
+    def _no_callback_errors(self):
+        errors, CALLBACK_ERRORS[:] = list(CALLBACK_ERRORS), []
+        if errors:
+            self.fail('error in a Gtk callback:\n' + '\n'.join(errors))
+
     def setUp(self):
+        CALLBACK_ERRORS.clear()
+        # Cleanups run last in first out: this one sees what the others cause
+        self.addCleanup(self._no_callback_errors)
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.folder = temporary.name
@@ -31,6 +52,18 @@ class TestCase(unittest.TestCase):
         session.update(name='web', host='example.com')
         session.update(values)
         return session
+
+
+def load_cli():
+    """ssh-sidebar-cli.py as a module: its name cannot be imported."""
+    import importlib.util
+    name = 'ssh_sidebar_lib.ssh_sidebar_cli'
+    if name not in sys.modules:
+        path = os.path.join(PLUGINS, 'ssh_sidebar_lib', 'ssh-sidebar-cli.py')
+        spec = importlib.util.spec_from_file_location(name, path)
+        sys.modules[name] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sys.modules[name])
+    return sys.modules[name]
 
 
 def has_display():

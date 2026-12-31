@@ -80,6 +80,30 @@ def connect(mode):
     return [run, None, None, check]
 
 
+def refused(terminal):
+    return screen(terminal).count('Connection refused')
+
+
+def make_group():
+    terminator = Terminator()
+    terminator.create_group('lab')
+    for terminal in terminals()[:2]:
+        terminal.set_group(None, 'lab')
+    report['before_group'] = [refused(t) for t in terminals()]
+
+
+def send_to_group():
+    panel = window()._ssh_panel
+    row = panel.list.get_children()[0]
+    menu = panel._group_menu(row)
+    menu.get_children()[0].activate()
+
+
+def after_group():
+    before = report.pop('before_group')
+    report['group'] = [refused(t) - n for t, n in zip(terminals(), before)]
+
+
 def tab_labels():
     book = window().get_child()
     report['tab_labels'] = [
@@ -141,7 +165,7 @@ def scenario_layout():
         note('start'),
         lambda: window().split_axis(terminals()[0], False), note('split'),
         lambda: window().zoom(terminals()[1], False), note('zoom'),
-        lambda: window().unzoom(), note('unzoom'),
+        lambda: window().unzoom(terminals()[1]), note('unzoom'),
         lambda: window().tab_new(terminals()[0]), note('tab'),
         registry('disable'), None, note('disabled'),
         registry('enable'), None, note('enabled'),
@@ -151,7 +175,8 @@ def scenario_layout():
 
 def scenario_connect():
     return [*connect('here'), *connect('tab'), tab_labels,
-            *connect('right'), *connect('below')]
+            *connect('right'), *connect('below'),
+            make_group, send_to_group, None, None, after_group]
 
 
 def scenario_reload():
@@ -193,7 +218,7 @@ def walk_labels(widget):
 
 def add_with_the_cli():
     script = os.path.join(os.path.dirname(__file__), 'ssh_sidebar_lib',
-                          'cli.py')
+                          'ssh-sidebar-cli.py')
     subprocess.run([sys.executable, '-B', script, 'add', 'from cli', 'h'],
                    check=True)
 
@@ -273,12 +298,50 @@ def scenario_uninstall():
     ]
 
 
+def open_preferences():
+    from gi.repository import Gtk
+    from ssh_sidebar_lib import transfer_ui
+    transfer_ui.preferences(window())
+    shown = [w for w in Gtk.Window.list_toplevels()
+             if w.get_name() == 'prefswin' or (w.get_visible() and w
+             is not window() and w.get_window_type() == Gtk.WindowType.TOPLEVEL)]
+    report['preference_windows'] = len(shown)
+
+    def walk(widget):
+        yield widget
+        if isinstance(widget, Gtk.Container):
+            for child in widget.get_children():
+                yield from walk(child)
+
+    widgets = [w for top in shown for w in walk(top)]
+    notebook = next(w for w in widgets if isinstance(w, Gtk.Notebook)
+                    and any(isinstance(c, Gtk.TreeView) and c.get_mapped()
+                            for c in walk(w)))
+    tree = next(c for c in walk(notebook.get_nth_page(
+        notebook.get_current_page())) if isinstance(c, Gtk.TreeView))
+    model, row = tree.get_selection().get_selected()
+    report['preferences'] = {
+        'selected': model[row][0] if row else None,
+        'our_options': any(
+            isinstance(w, Gtk.CheckButton) and w.get_mapped()
+            and w.get_label() == 'Open the sidebar when Terminator starts'
+            for w in widgets)}
+    for top in shown:
+        top.destroy()
+
+
+def scenario_preferences():
+    return [None, open_preferences]
+
+
 def scenario_startup():
     return [note('start')]
 
 
 def finish():
     report.pop('old_panel', None)
+    import terminatorlib
+    report['library'] = terminatorlib.__file__
     with open(RESULT, 'w') as handle:
         json.dump(report, handle)
     Gtk.main_quit()

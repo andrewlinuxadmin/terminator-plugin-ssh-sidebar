@@ -211,18 +211,21 @@ class WindowsTest(GtkTestCase):
                  if not isinstance(i, Gtk.SeparatorMenuItem)]
         self.assertEqual(
             [texts(i)[0] for i in items],
-            ['Import sessions…', 'Export sessions…', 'Check for updates…',
-             'Reload SSH sidebar', 'About', 'Uninstall plugin…'])
+            ['Import sessions…', 'Import from ~/.ssh/config…', 'Export sessions…', 'Check for updates…',
+             'Plugin preferences…', 'Reload SSH sidebar', 'Uninstall plugin…', 'About'])
         with mock.patch.object(transfer_ui, 'import_sessions') as load, \
                 mock.patch.object(transfer_ui, 'export_sessions') as dump, \
                 mock.patch.object(transfer_ui.update_ui, 'check') as update, \
-                mock.patch.object(transfer_ui.about, 'show') as about:
+                mock.patch.object(transfer_ui.about, 'show') as about, \
+                mock.patch.object(transfer_ui.sshconfig_ui,
+                                  'import_ssh_config') as ssh_config:
             for item in items:
                 item.activate()
         load.assert_called_once()
         dump.assert_called_once()
         reload.assert_called_once_with()
         about.assert_called_once()
+        ssh_config.assert_called_once()
         uninstall.assert_called_once_with()
         self.assertEqual(update.call_args[0][1:], (True, reload))
 

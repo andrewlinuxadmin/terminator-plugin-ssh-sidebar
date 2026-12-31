@@ -36,7 +36,7 @@ class InstallScript(helpers.TestCase):
         done = self.install()
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertTrue(os.access(os.path.join(
-            self.plugins, 'ssh_sidebar_lib', 'cli.py'), os.X_OK))
+            self.plugins, 'ssh_sidebar_lib', 'ssh-sidebar-cli.py'), os.X_OK))
         marker = os.path.join(self.plugins, 'ssh_sidebar_lib', 'old')
         open(marker, 'w').close()
         self.assertEqual(self.install().returncode, 0)

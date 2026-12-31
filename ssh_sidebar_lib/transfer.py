@@ -52,6 +52,7 @@ def parse_item(item):
                 return None
             session[key] = item[key]
     session['name'] = session['name'].strip()
+    session['folder'] = session['folder'].strip()
     if (session['x11'] not in ('', 'X', 'Y')
             or not all(isinstance(o, str) for o in session['options'])
             or store.validate(session)):
@@ -107,6 +108,8 @@ def plan(existing, items, decide):
             if answer != 'replace':
                 ignored += 1
                 continue
+        if old and not session['folder']:  # stays where the user put it
+            session = dict(session, folder=old['folder'])
         actions[key] = (session, secrets, old)
     return list(actions.values()), ignored
 

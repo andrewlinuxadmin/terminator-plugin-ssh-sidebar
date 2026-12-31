@@ -11,6 +11,8 @@ from ssh_sidebar_lib.i18n import tr
 DEFAULTS = {
     'id': '',
     'name': '',
+    'folder': '',           # '' is no folder
+    'description': '',      # free text, may have several lines
     'host': '',
     'port': '',
     'user': '',
@@ -161,6 +163,22 @@ def write(path, data):
         raise
 
 
+def address(session):
+    text = session['host']
+    if session['user']:
+        text = session['user'] + '@' + text
+    if session['port']:
+        text += ':' + session['port']
+    return text
+
+
+def matches(session, words):
+    """Are all the words somewhere in the name, address or folder?"""
+    text = ' '.join((session['name'], address(session), session['folder'],
+                     session['description'])).casefold()
+    return all(word in text for word in words)
+
+
 def find(sessions, session_id):
     return next((s for s in sessions if s['id'] == session_id), None)
 
@@ -194,7 +212,9 @@ def validate(session):
         if value and not (value.isdigit() and 0 < int(value) <= 65535):
             return tr('v_number', field=tr(label))
     # A control character would be taken by the shell as Enter etc.
-    texts = [v for v in session.values() if isinstance(v, str)]
+    # (the description never reaches the shell and may have lines and tabs)
+    texts = [v.replace('\n', ' ').replace('\t', ' ') if k == 'description'
+             else v for k, v in session.items() if isinstance(v, str)]
     if any(ord(c) < 32 or ord(c) == 127 for t in texts + session['options']
            for c in t):
         return tr('v_control')

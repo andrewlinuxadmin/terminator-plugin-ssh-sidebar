@@ -355,7 +355,7 @@ class ActionsTest(PanelCase):
     def test_context_menu_entries_and_actions(self):
         items = [i for i in self.panel._menu(self.select()).get_children()
                  if not isinstance(i, Gtk.SeparatorMenuItem)]
-        self.assertEqual(len(items), 6)
+        self.assertEqual(len(items), 8)
         for item in items:
             self.assertTrue(
                 [w for w in walk(item) if isinstance(w, Gtk.Image)])
@@ -365,10 +365,38 @@ class ActionsTest(PanelCase):
                          ['tab', 'right', 'below', 'here'])
         with mock.patch.object(self.panel, 'edit_session') as edit, \
                 mock.patch.object(self.panel, 'remove_session') as remove:
-            items[4].activate()
-            items[5].activate()
+            items[6].activate()
+            items[7].activate()
         edit.assert_called_once_with(self.session_['id'])
         remove.assert_called_once_with(self.session_['id'])
+
+    def test_groups_submenu_lists_only_groups_with_terminals(self):
+        first, second, third, alone = (FakeTerminal() for _ in range(4))
+        first.group = third.group = 'web'
+        second.group = 'Db'
+        alone.group = None
+        self.terminator.terminals = [first, second, third, alone]
+        menu = self.panel._group_menu(self.select())
+        items = menu.get_children()
+        self.assertEqual([texts(i)[0] for i in items], ['Db (1)', 'web (2)'])
+        items[1].activate()
+        line = b'ssh -- example.com\n'
+        self.assertEqual(
+            [t.vte.typed for t in (first, second, third, alone)],
+            [line, b'', line, b''])
+
+    def test_without_groups_the_submenu_says_so(self):
+        self.terminator.terminals = []
+        menu = self.panel._group_menu(self.select())
+        items = menu.get_children()
+        self.assertEqual(len(items), 1)
+        self.assertFalse(items[0].get_sensitive())
+        self.assertIn('No groups', items[0].get_label())
+
+    def test_a_group_that_emptied_meanwhile_types_nothing(self):
+        self.terminator.terminals = []
+        self.panel._connect_group(self.select(), 'gone')
+        self.errors.assert_not_called()
 
     def test_toolbar_edit_and_remove_use_the_selection(self):
         self.select()
@@ -392,6 +420,8 @@ class ActionsTest(PanelCase):
         menu = mock.Mock()
         row = self.panel.list.get_children()[0]
         with mock.patch.object(self.panel, '_menu', return_value=menu), \
+                mock.patch.object(Gtk, 'get_event_widget',
+                                  return_value=None), \
                 mock.patch.object(self.panel.list, 'get_row_at_y',
                                   return_value=row):
             event = mock.Mock(button=3, y=1)
@@ -400,6 +430,10 @@ class ActionsTest(PanelCase):
         menu.popup_at_pointer.assert_called_once_with(event)
 
     def test_other_clicks_are_left_alone(self):
+        patcher = mock.patch.object(Gtk, 'get_event_widget',
+                                    return_value=None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.assertFalse(
             self.panel._on_button_press(None, mock.Mock(button=1)))
         with mock.patch.object(self.panel.list, 'get_row_at_y',

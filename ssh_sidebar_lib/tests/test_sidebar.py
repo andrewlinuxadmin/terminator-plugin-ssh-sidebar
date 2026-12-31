@@ -224,5 +224,28 @@ class MainFileTest(unittest.TestCase):
             "AVAILABLE = ['SSHSidebar']"])
 
 
+@helpers.needs_display
+class MenusTest(SidebarCase):
+    def setUp(self):
+        super().setUp()
+        self.top, self.child = self.filled()
+
+    def test_the_options_button_opens_the_menu(self):
+        button = Gtk.Button()
+        with mock.patch.object(Gtk.Menu, 'popup_at_widget') as popup:
+            sidebar._open_menu(self.top, button)
+        popup.assert_called_once()
+
+    def test_the_terminal_menu_shows_and_hides_the_sidebar(self):
+        sidebar._attach(self.top)
+        self.top.show_all()
+        items = []
+        sidebar.SSHSidebar.callback(None, items, None, self.child)
+        before = self.box(self.top).get_visible()
+        items[0].set_active(not before)
+        self.assertEqual(self.box(self.top).get_visible(), not before)
+        sidebar._detach(self.top)
+
+
 if __name__ == '__main__':
     unittest.main()

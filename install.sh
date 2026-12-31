@@ -53,7 +53,7 @@ main() {
     fi
     cp -R "$source/ssh_sidebar_lib" "$plugins/"
     cp "$source/ssh_sidebar.py" "$plugins/"
-    chmod +x "$plugins/ssh_sidebar_lib/askpass.py" "$plugins/ssh_sidebar_lib/cli.py"
+    chmod +x "$plugins/ssh_sidebar_lib/askpass.py" "$plugins/ssh_sidebar_lib/ssh-sidebar-cli.py"
 
     echo "Installed in $plugins"
     command -v terminator >/dev/null || echo "Note: Terminator was not found."

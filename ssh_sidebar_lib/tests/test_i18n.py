@@ -130,6 +130,7 @@ class Settings(helpers.TestCase):
         self.assertEqual(settings.load(self.folder),
                          dict(
             language='system', open_on_start=True, refresh_interval=5,
+            font_size=0,
             check_updates=True))
 
     def test_changing_one_value_keeps_the_others(self):
@@ -143,6 +144,15 @@ class Settings(helpers.TestCase):
         with open(os.path.join(self.folder, settings.FILE), 'w') as handle:
             handle.write('{"open_on_start": "no", "language": null}')
         self.assertEqual(settings.load(self.folder), settings.DEFAULTS)
+
+
+class Uninstalled(helpers.TestCase):
+    def test_texts_still_work_when_the_files_are_gone(self):
+        i18n.use(i18n.SYSTEM)
+        i18n.tr('close')  # loaded before the folder disappears
+        with mock.patch.object(i18n, 'FOLDER',
+                               os.path.join(self.folder, 'gone')):
+            self.assertIsInstance(i18n.tr('uninstall_done'), str)
 
 
 if __name__ == '__main__':

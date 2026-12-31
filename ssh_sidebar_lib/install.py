@@ -24,7 +24,7 @@ REQUIRED = (MAIN, LIB + '/__init__.py', LIB + '/version.py',
             LIB + '/panel.py', LIB + '/sidebar.py',
             LIB + '/translations/en.json',
             LIB + '/icons/logo.svg')
-EXECUTABLE = (LIB + '/askpass.py', LIB + '/cli.py')
+EXECUTABLE = (LIB + '/askpass.py', LIB + '/ssh-sidebar-cli.py')
 MAX_BYTES = 10 * 1024 * 1024
 BACKUP = 'ssh_sidebar_backup'
 
@@ -71,6 +71,21 @@ def extract(data, folder):
             with open(path, 'wb') as handle:
                 handle.write(archive.extractfile(member).read())
             os.chmod(path, 0o755 if name in EXECUTABLE else 0o644)
+
+
+def make_executable(plugins):
+    """Set the execute bit of the scripts meant to be run.
+
+    An updater of an older version does not know scripts added or renamed
+    later, and would leave them without it.
+    """
+    for name in EXECUTABLE:
+        path = os.path.join(plugins, name)
+        try:
+            if not os.access(path, os.X_OK):
+                os.chmod(path, 0o755)
+        except OSError:
+            pass  # missing or read-only: nothing to do
 
 
 def check(folder, current=VERSION):

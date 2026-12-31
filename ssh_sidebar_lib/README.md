@@ -22,7 +22,11 @@ must be executable.
 - **+** creates a session, the pencil edits it and the trash can removes it.
 - Double-click a session to connect in a new tab. Right-click it to connect in a
   split or in the current terminal.
-- The gear button imports and exports sessions, and has **Reload SSH sidebar**,
+- *Connect in a group* (same menu) lists the Terminator groups and types the
+  connection in every terminal of the chosen one, in any tab or window. Each
+  terminal opens its own session.
+- The gear button imports and exports sessions, opens the plugin's page of
+  Terminator's preferences, and has **Reload SSH sidebar**,
   which re-reads the plugin without restarting Terminator.
 - The terminal context menu shows or hides the sidebar.
 
@@ -105,6 +109,8 @@ must match exactly (for example, `port` is a string and `agent` is a boolean).
 | Field | Type | ssh equivalent | Notes |
 |---|---|---|---|
 | `name` | string | | Required and unique |
+| `folder` | string | | Folder in the sidebar; empty for none |
+| `description` | string | | Free text, several lines allowed |
 | `host` | string | destination | Required; no user, spaces or leading `-` |
 | `port` | string | `-p` | `"1"` to `"65535"` |
 | `user` | string | `user@` | |
@@ -145,7 +151,7 @@ run commands when you connect.
 |---|---|
 | `../ssh_sidebar.py` | What Terminator loads; only imports the plugin |
 | `sidebar.py` | The plugin: attaches the sidebar to the window, reload |
-| `cli.py` | Command line interface |
+| `ssh-sidebar-cli.py` | Command line interface |
 | `about.py` | About window |
 | `menus.py` | Menu entries with icons |
 | `uninstall.py` | Removes the plugin's files |
@@ -158,8 +164,12 @@ run commands when you connect.
 | `vault.py` | Keyring access |
 | `command.py` | Builds the `ssh` command |
 | `askpass.py` | Gives the password to `ssh` |
+| `folders.py`, `tree.py` | Folders, search and drag and drop |
 | `transfer.py`, `transfer_ui.py` | Import and export |
+| `sshconfig.py`, `sshconfig_ui.py` | Import from `~/.ssh/config` |
 | `settings.py`, `prefs_page.py` | Preferences and their page |
+| `fonts.py` | Font size of the sidebar |
+| `ssh-sidebar-cli.py`, `completion.py` | Command line and shell completion |
 | `i18n.py`, `translations/` | One JSON file per language; English is the base |
 | `tests/` | Unit tests |
 
@@ -178,6 +188,62 @@ To add a language, copy `translations/en.json` to `<code>.json` (for example
 
 The sidebar says how many entries it ignored.
 
+## Session form
+
+Every field of the form explains itself when the pointer is over it or its label.
+
+## Folders and search
+
+- Create a folder with the folder button of the sidebar, then **drag** a session
+  onto it (or onto a session inside it). Drop it on *No folder*, or below the
+  list, to take it out. The context menu has *Move to folder* too.
+- Click the folder icon, or double-click the name, to collapse or expand it.
+  Right-click a folder to add a session there, rename or delete it. Deleting a
+  folder keeps its sessions.
+- A session may have a description (*Connection* tab), shown when the pointer
+  is over it.
+- The search field filters by name, user, host, port, folder and description; `Enter`
+  connects to the first result and `Esc` clears it.
+
+Folders have one level. The session keeps its folder in `ssh_servers.json`; the
+list of folders (with the empty ones) is in `ssh_folders.json`. Exports keep the
+folder of each session, but not empty folders. On the command line:
+`ssh-sidebar-cli.py add NAME HOST --folder Servers`.
+
+## Hosts from `~/.ssh/config`
+
+*Import from ~/.ssh/config…* (options menu) lists the hosts found, including
+files brought in by `Include`, so you can choose. Each session is named after the
+alias and connects to it, so `ssh` keeps applying your configuration (user, port,
+key, jump host, wildcard defaults). Left out, with the reason shown:
+
+- patterns (`Host *`, `*.example.com`, `web?`, `!name`); `Match` blocks are not
+  hosts either;
+- code hosting used by git (user `git`, or GitHub, GitLab, Bitbucket, Codeberg,
+  SourceHut, Azure DevOps and Google source servers);
+- entries that do not open a shell: `SessionType none`, `RequestTTY no`, or a
+  `RemoteCommand` without `RequestTTY yes`;
+- names that `ssh` rejects.
+
+Hosts already in the sidebar (same name, alias or `user@host:port`) are marked
+and start unticked.
+
+Only the first name of a `Host` line with several is listed. A name that is
+already in the sidebar asks whether to replace or ignore it.
+
+## Extra `-o` options
+
+In the *Advanced* tab, one option per line, written `Key=value` without spaces
+around `=` and without `-o`:
+
+```
+StrictHostKeyChecking=no
+ProxyCommand=ncat --proxy-type socks5 --proxy 127.0.0.1:1080 %h %p
+```
+
+Before saving, the form and the command line check the format and ask `ssh`
+whether it knows the option and accepts the value.
+
 ## Commands on the server
 
 - **Remote command** runs instead of a shell; the connection ends with it.
@@ -193,19 +259,64 @@ the current directory. The server needs `sh`.
 
 ## Command line
 
-Sessions can also be created and listed without opening Terminator:
+Everything can be done without opening Terminator. To call it from anywhere, link it into your `PATH`:
 
 ```
-~/.config/terminator/plugins/ssh_sidebar_lib/cli.py add "Web server" deploy@web.example.com
-~/.config/terminator/plugins/ssh_sidebar_lib/cli.py add db db.example.com -p 2222 -i ~/.ssh/id_db -L 5432:localhost:5432 --ask-password
-~/.config/terminator/plugins/ssh_sidebar_lib/cli.py list
+ln -s ~/.config/terminator/plugins/ssh_sidebar_lib/ssh-sidebar-cli.py ~/.local/bin/
 ```
 
-`cli.py add --help` shows every option. Names must be unique. Passwords are never
-command line arguments: use `--ask-password`, `--ask-passphrase` or
-`--password-stdin`; they are stored in the keyring. `--file` selects another
-sessions file. The open sidebar shows the new session at its next check of the
-file.
+| Command | What it does |
+|---|---|
+| `list [WORD…] [--folder F] [--json]` | list or search the sessions |
+| `show NAME [--json]` | every field and the `ssh` command |
+| `connect NAME` | connect in this terminal |
+| `add NAME [user@]HOST [options]` | create a session |
+| `edit NAME [options]` | change only what is given (`--name`, `-H HOST`, `--no-compress`, `--forget-password`, …) |
+| `remove NAME [--yes]` | delete a session and its secrets |
+| `folder list\|show\|add\|rename\|remove` | manage folders; `show NAME` lists its sessions |
+| `export [FILE] [--with-passwords]` | JSON to a file or standard output |
+| `import FILE [--replace] [--dry-run]` | import; same names are kept unless `--replace` |
+| `import --ssh-config [FILE]` | import the hosts of `~/.ssh/config` |
+| `completion SHELL` | completion script |
+
+```
+ssh-sidebar-cli.py add "Web server" deploy@web.example.com --folder Production
+ssh-sidebar-cli.py add db db.example.com -p 2222 -i ~/.ssh/id_db -L 5432:localhost:5432 --ask-password
+ssh-sidebar-cli.py edit db --description "Main database"
+ssh-sidebar-cli.py list
+```
+
+On a terminal `list` shows a table grouped by folder; in a pipe it writes tab
+separated lines
+(name, address, folder). `COMMAND --help` shows every option. Names are unique.
+Passwords are never command line arguments: use `--ask-password`,
+`--ask-passphrase` or `--password-stdin`; they are stored in the keyring.
+Without
+arguments it shows the help. `--file` selects another sessions file. The open sidebar shows changes at its
+next check of the file.
+
+### Shell completion
+
+Completes commands, options, session and folder names, `-o` option names and the
+hosts of `~/.ssh/config`, for `ssh-sidebar-cli.py`.
+
+| Shell | Setup |
+|---|---|
+| bash | `echo 'source <(ssh-sidebar-cli.py completion bash)' >> ~/.bashrc` |
+| zsh | `echo 'source <(ssh-sidebar-cli.py completion zsh)' >> ~/.zshrc` (after `compinit`) |
+| fish | `ssh-sidebar-cli.py completion fish > ~/.config/fish/completions/ssh-sidebar-cli.py.fish` |
+| nushell | `ssh-sidebar-cli.py completion nushell \| save -f ~/.config/nushell/ssh-sidebar.nu`, then add `source ssh-sidebar.nu` to `config.nu` (completes the `ssh-sidebar-cli.py` name) |
+| PowerShell | `ssh-sidebar-cli.py completion powershell >> $PROFILE` |
+
+The script calls the copy installed in Terminator's plugins folder, wherever it
+was generated from (or the one that generated it, if the plugin is not installed).
+The bash and nushell scripts are tested; zsh, fish and PowerShell are not.
+
+## Font size
+
+*Preferences > Plugins > SSHSidebar* sets the font size of the sidebar (session
+and folder names, addresses and search), in points from 6 to 32. `0`, the
+default, keeps the system font size. It applies immediately.
 
 ## Automatic refresh
 
@@ -233,7 +344,7 @@ GitHub release tagged `v<VERSION>`.
 
 Choose *Uninstall plugin…* in the sidebar's options menu and confirm. The plugin
 files are deleted and the plugin is disabled, without closing terminals. Your
-sessions (`ssh_servers.json`), preferences (`ssh_sidebar.json`) and the passwords
+sessions (`ssh_servers.json`, `ssh_folders.json`), preferences (`ssh_sidebar.json`) and the passwords
 in the keyring are kept, so a new install finds them again.
 
 ## Tests
@@ -242,26 +353,54 @@ From the repository root (from an installed copy, prefix the path with
 `plugins/`):
 
 ```
-python3 -m unittest discover -s ssh_sidebar_lib/tests
+ssh_sidebar_lib/tests/run.py                              # unit tests
+ssh_sidebar_lib/tests/run.py --integration                # plus real Terminators
+ssh_sidebar_lib/tests/run.py --integration --headless     # the same, no windows
+ssh_sidebar_lib/tests/run.py --integration --headless --x11   # force X11
 ```
+
+`run.py` runs each test module, and each integration scenario, in its own
+process (`-j` sets how many at once, 8 at most by default). `--headless` needs
+`dbus-run-session` and either `mutter` or `xvfb-run`.
+
+The session is detected: started under X.org the tests run on X11, under
+Wayland on Wayland. `--x11` forces X11 in a Wayland session. Headless X11 uses
+Xvfb if it is installed, otherwise the Xwayland of mutter.
+
+The result of each test is printed as soon as it finishes, with its number
+(`#41`), which changes only when tests are added or removed. `--list` prints the
+numbers and `--test 41` runs that test alone.
 
 Interface tests need a graphical session and are skipped without one. No test
 uses the real keyring or changes your configuration.
 
 The integration tests start a real Terminator, with a temporary home and
-configuration folder, to check layouts, the four connection modes, reloading and
-the startup setting. They are opt-in because windows appear on screen for about a
-minute:
+configuration folder, to check layouts, the connection modes, reloading,
+updating, uninstalling and the startup setting.
+
+The usual `python3 -m unittest discover -s ssh_sidebar_lib/tests` also works,
+one test at a time.
+
+### Another Terminator version
+
+`with_terminator.py` runs the tests against a release of Terminator downloaded
+from GitHub, without installing it. From the repository root, `./test.sh` calls it
+with the same arguments:
 
 ```
-SSH_SIDEBAR_INTEGRATION=1 python3 -m unittest discover -s ssh_sidebar_lib/tests
+ssh_sidebar_lib/tests/with_terminator.py              # latest release
+ssh_sidebar_lib/tests/with_terminator.py 2.1.4        # that release
+ssh_sidebar_lib/tests/with_terminator.py --unit-only  # skip the real Terminators
+ssh_sidebar_lib/tests/with_terminator.py --visible    # windows on your screen
+ssh_sidebar_lib/tests/with_terminator.py --x11        # force X11 under Wayland
+ssh_sidebar_lib/tests/with_terminator.py --list       # number the tests
+ssh_sidebar_lib/tests/with_terminator.py --test 41    # only that test
+ssh_sidebar_lib/tests/with_terminator.py --terminator-latest     # print the newest release
 ```
 
-To run everything without windows, use a headless compositor:
-
-```
-dbus-run-session -- mutter --headless --wayland --no-x11 \
-    --virtual-monitor 1600x900 -- \
-    env SSH_SIDEBAR_INTEGRATION=1 \
-    python3 -m unittest discover -s ssh_sidebar_lib/tests
-```
+Downloads are kept in `~/.cache/terminator-ssh-sidebar/versions` (`--cache`
+changes it). The tests get a temporary `HOME`, temporary configuration, data and
+runtime folders and their own D-Bus session, and the script checks afterwards
+that no file in your Terminator configuration folder changed. Python, Gtk and
+the libraries Terminator needs still come from the system, as do `mutter` and
+`dbus-run-session`, used unless `--visible` is given.

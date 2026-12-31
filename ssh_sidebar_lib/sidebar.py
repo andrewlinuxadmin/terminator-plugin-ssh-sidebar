@@ -23,8 +23,8 @@ from terminatorlib.terminator import Terminator
 from terminatorlib.util import err, get_config_dir
 from terminatorlib.window import Window
 
-from ssh_sidebar_lib import i18n, icons, install, prefs_page, settings, transfer_ui
-from ssh_sidebar_lib import uninstall, update_ui
+from ssh_sidebar_lib import fonts, i18n, icons, install, prefs_page, settings
+from ssh_sidebar_lib import transfer_ui, uninstall, update_ui
 from ssh_sidebar_lib.dialog import show_error
 from ssh_sidebar_lib.i18n import tr
 from ssh_sidebar_lib.panel import SessionPanel, data_file, refresh_all
@@ -69,6 +69,7 @@ def _load_css(window):
 
 
 def _build_sidebar(window):
+    fonts.apply(window.get_screen(), _settings()['font_size'])
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     box.set_size_request(SIDEBAR_WIDTH, -1)
     box.get_style_context().add_class('ssh-sidebar')
@@ -152,6 +153,8 @@ def _save_setting(key, value):
         _rebuild_sidebars()
     elif key == 'refresh_interval':
         _watch_sessions()
+    elif key == 'font_size':
+        fonts.apply(Gdk.Screen.get_default(), value)
 
 
 def _watch_sessions():
@@ -444,6 +447,7 @@ class SSHSidebar(plugin.MenuItem):
         prefs_page.install(_is_enabled, _save_setting, _settings)
         i18n.load(get_config_dir())
         _enabled = True
+        install.make_executable(install.plugins_folder())
         _watch_sessions()
         _check_updates_once()
         GLib.idle_add(_attach_open_windows)

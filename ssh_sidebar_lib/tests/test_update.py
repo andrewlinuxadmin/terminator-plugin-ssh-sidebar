@@ -176,5 +176,16 @@ class Installation(helpers.TestCase):
             'https://github.com/%s/' % version.REPOSITORY))
 
 
+class Executables(helpers.TestCase):
+    def test_scripts_get_the_execute_bit_back(self):
+        script = os.path.join(self.folder, install.EXECUTABLE[-1])
+        os.makedirs(os.path.dirname(script))
+        with open(script, 'w'):
+            pass
+        os.chmod(script, 0o644)
+        install.make_executable(self.folder)
+        self.assertTrue(os.access(script, os.X_OK))
+
+
 if __name__ == '__main__':
     unittest.main()

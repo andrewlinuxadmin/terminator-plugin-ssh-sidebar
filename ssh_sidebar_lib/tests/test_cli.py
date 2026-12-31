@@ -8,7 +8,9 @@ import unittest
 from unittest import mock
 
 import helpers
-from ssh_sidebar_lib import cli, store, vault
+from ssh_sidebar_lib import store, vault
+
+cli = helpers.load_cli()
 
 RUN = subprocess.run
 
@@ -35,7 +37,7 @@ class Cli(helpers.TestCase):
         code, out, _ = self.run_cli(
             'add', 'web', 'me@host', '-p', '22', '-i', '/k', '-Y', '-A', '-C',
             '-v', '-J', 'b', '-L', '1:a:1', '-L', '2:a:2', '-R', '3:a:3',
-            '-D', '1080', '-o', 'A=b', '--keepalive', '30',
+            '-D', '1080', '-o', 'Compression=yes', '--keepalive', '30',
             '--remote-command', 'top', '--extra-args=-4')
         self.assertEqual(code, 0)
         self.assertIn('added', out)
@@ -45,7 +47,7 @@ class Cli(helpers.TestCase):
             store.DEFAULTS, name='web', host='host', user='me', port='22',
             identity='/k', x11='Y', agent=True, compress=True, verbose=True,
             jump='b', local_forwards='1:a:1 2:a:2', remote_forwards='3:a:3',
-            dynamic_forwards='1080', options=['A=b'], keepalive='30',
+            dynamic_forwards='1080', options=['Compression=yes'], keepalive='30',
             remote_command='top', extra_args='-4')
         del expected['id']
         self.assertEqual(session, expected)

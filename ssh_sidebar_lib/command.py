@@ -1,7 +1,11 @@
 """Build the ssh command line from a session."""
 
 import os
+import re
 import shlex
+import subprocess
+
+from ssh_sidebar_lib.i18n import tr
 
 ASKPASS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        'askpass.py')
@@ -26,6 +30,35 @@ exec "${SHELL:-/bin/sh}" -l
 def after_connecting(line):
     """The remote command that runs line and keeps the session open."""
     return 'exec sh -c ' + shlex.quote(AFTER_SCRIPT % shlex.quote(line))
+
+
+def check_options(options):
+    """The problem with the -o options before saving them, or None.
+
+    The format has to be Key=value; then ssh itself says if it knows the option
+    and accepts the value (-G only reads the configuration, nothing connects).
+    """
+    for option in options:
+        if not re.fullmatch(r'[A-Za-z][A-Za-z0-9]*=(?!\s)[^=\s].*|'
+                            r'[A-Za-z][A-Za-z0-9]*==.*', option):
+            # "-o Key value", "Key value" and "Key = value" have a clear fix
+            parts = re.fullmatch(
+                r'(?:-o\s*)?([A-Za-z][A-Za-z0-9]*)(?:\s*=\s*|\s+)([^=\s].*)',
+                option)
+            if parts:
+                return tr('v_option_format', option=option,
+                          suggestion='%s=%s' % parts.groups())
+            return tr('v_option', option=option)
+        try:
+            done = subprocess.run(
+                ['ssh', '-F', '/dev/null', '-G', '-o', option, '--',
+                 'host.invalid'], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            continue  # cannot ask: the format is all that can be checked
+        if done.returncode:
+            errors = done.stderr.strip().splitlines() or ['?']
+            return tr('v_option_ssh', option=option, error=errors[-1])
+    return None
 
 
 def build_args(session):

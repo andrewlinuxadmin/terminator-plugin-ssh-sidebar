@@ -22,8 +22,11 @@ _preference = SYSTEM
 
 def available():
     """{code: the language's own name}, English first."""
-    codes = sorted(name[:-5] for name in os.listdir(FOLDER)
-                   if name.endswith('.json'))
+    try:
+        codes = sorted(name[:-5] for name in os.listdir(FOLDER)
+                       if name.endswith('.json'))
+    except OSError:  # uninstalled while running: use what is already loaded
+        codes = sorted(_catalogs)
     codes.sort(key=lambda code: code != BASE)
     return {code: _catalog(code).get('lang_name', code) for code in codes}
 

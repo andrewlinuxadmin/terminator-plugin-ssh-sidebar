@@ -5,11 +5,13 @@ import os
 
 FILE = 'ssh_sidebar.json'
 MAX_INTERVAL = 86400
+MIN_FONT, MAX_FONT = 6, 32  # points; 0 keeps the system font size
 DEFAULTS = {
     'language': 'system',   # 'system' or a translations/<code>.json code
     'open_on_start': True,  # show the sidebar when a window opens
     'refresh_interval': 5,  # seconds between sessions file checks; 0 = never
     'check_updates': True,  # look for a new release when Terminator starts
+    'font_size': 0,         # of the sidebar, in points; 0 = system's
 }
 
 
@@ -26,6 +28,9 @@ def load(config_dir):
               else default for key, default in DEFAULTS.items()}
     if not 0 <= values['refresh_interval'] <= MAX_INTERVAL:
         values['refresh_interval'] = DEFAULTS['refresh_interval']
+    size = values['font_size']
+    if size and not MIN_FONT <= size <= MAX_FONT:
+        values['font_size'] = DEFAULTS['font_size']
     return values
 
 
