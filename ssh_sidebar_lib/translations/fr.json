@@ -128,5 +128,16 @@
   "ignored_entries": "Entrées non valides ignorées : {count}",
   "damaged_file": "Le fichier des sessions contient des erreurs de format.",
   "menu_about": "À propos",
-  "about_comments": "Barre latérale de sessions SSH pour Terminator"
+  "about_comments": "Barre latérale de sessions SSH pour Terminator",
+  "about_ai": "Créé avec l’aide de l’IA",
+  "menu_uninstall": "Désinstaller le plugin…",
+  "uninstall_question": "Désinstaller la barre SSH ?",
+  "uninstall_detail": "Les fichiers du plugin dans {folder} sont supprimés et le plugin est désactivé. Vos sessions, préférences et mots de passe sont conservés.",
+  "uninstall_confirm": "Désinstaller",
+  "uninstall_done": "La barre SSH a été désinstallée",
+  "uninstall_failed": "Impossible de désinstaller",
+  "after_command": "Exécuter à la connexion",
+  "after_command_hint": "p. ex. export abc=1 (reste connecté)",
+  "v_both_commands": "Utilisez « Commande distante » (déconnecte) ou « Exécuter à la connexion » (reste), pas les deux.",
+  "session_gone": "la session n’existe plus"
 }

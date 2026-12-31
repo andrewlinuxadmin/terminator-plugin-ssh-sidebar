@@ -128,5 +128,16 @@
   "ignored_entries": "已忽略的无效条目：{count}",
   "damaged_file": "会话文件存在格式错误。",
   "menu_about": "关于",
-  "about_comments": "Terminator 的 SSH 会话侧边栏"
+  "about_comments": "Terminator 的 SSH 会话侧边栏",
+  "about_ai": "在 AI 的协助下创建",
+  "menu_uninstall": "卸载插件…",
+  "uninstall_question": "要卸载 SSH 侧边栏吗？",
+  "uninstall_detail": "将删除 {folder} 中的插件文件并停用插件。会话、偏好设置和已保存的密码会保留。",
+  "uninstall_confirm": "卸载",
+  "uninstall_done": "SSH 侧边栏已卸载",
+  "uninstall_failed": "无法卸载",
+  "after_command": "连接后执行",
+  "after_command_hint": "例如 export abc=1（保持连接）",
+  "v_both_commands": "“远程命令”（执行后断开）和“连接后执行”（保持连接）只能填一个。",
+  "session_gone": "会话已不存在"
 }

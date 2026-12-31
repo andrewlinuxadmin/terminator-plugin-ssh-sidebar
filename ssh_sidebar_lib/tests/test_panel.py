@@ -5,7 +5,7 @@ import unittest
 from unittest import mock
 
 import helpers
-from helpers import GtkTestCase, pump, texts
+from helpers import GtkTestCase, pump, texts, walk
 from ssh_sidebar_lib import store
 
 if helpers.has_display():
@@ -356,6 +356,9 @@ class ActionsTest(PanelCase):
         items = [i for i in self.panel._menu(self.select()).get_children()
                  if not isinstance(i, Gtk.SeparatorMenuItem)]
         self.assertEqual(len(items), 6)
+        for item in items:
+            self.assertTrue(
+                [w for w in walk(item) if isinstance(w, Gtk.Image)])
         for item in items[:4]:
             item.activate()
         self.assertEqual([c[0][2] for c in self.connect.call_args_list],

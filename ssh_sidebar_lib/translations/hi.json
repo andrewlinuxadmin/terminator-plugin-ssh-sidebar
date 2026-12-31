@@ -128,5 +128,16 @@
   "ignored_entries": "अनदेखी की गई अमान्य प्रविष्टियाँ: {count}",
   "damaged_file": "सत्र फ़ाइल में प्रारूप की त्रुटियाँ हैं।",
   "menu_about": "परिचय",
-  "about_comments": "Terminator के लिए SSH सत्र साइडबार"
+  "about_comments": "Terminator के लिए SSH सत्र साइडबार",
+  "about_ai": "AI की सहायता से बनाया गया",
+  "menu_uninstall": "प्लगइन अनइंस्टॉल करें…",
+  "uninstall_question": "SSH साइडबार अनइंस्टॉल करें?",
+  "uninstall_detail": "{folder} में प्लगइन की फ़ाइलें हटाई जाएँगी और प्लगइन बंद होगा। आपके सत्र, प्राथमिकताएँ और सहेजे पासवर्ड रहेंगे।",
+  "uninstall_confirm": "अनइंस्टॉल करें",
+  "uninstall_done": "SSH साइडबार अनइंस्टॉल हो गया",
+  "uninstall_failed": "अनइंस्टॉल नहीं हो सका",
+  "after_command": "कनेक्ट होने पर चलाएँ",
+  "after_command_hint": "जैसे export abc=1 (कनेक्शन बना रहता है)",
+  "v_both_commands": "\"रिमोट कमांड\" (डिस्कनेक्ट) या \"कनेक्ट होने पर चलाएँ\" (जुड़ा रहता है) में से एक ही भरें।",
+  "session_gone": "सत्र अब मौजूद नहीं है"
 }

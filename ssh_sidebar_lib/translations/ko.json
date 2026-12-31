@@ -128,5 +128,16 @@
   "ignored_entries": "무시된 잘못된 항목: {count}",
   "damaged_file": "세션 파일에 형식 오류가 있습니다.",
   "menu_about": "정보",
-  "about_comments": "Terminator용 SSH 세션 사이드바"
+  "about_comments": "Terminator용 SSH 세션 사이드바",
+  "about_ai": "AI의 도움으로 제작되었습니다",
+  "menu_uninstall": "플러그인 제거…",
+  "uninstall_question": "SSH 사이드바를 제거할까요?",
+  "uninstall_detail": "{folder}의 플러그인 파일을 삭제하고 플러그인을 비활성화합니다. 세션, 설정, 저장된 암호는 유지됩니다.",
+  "uninstall_confirm": "제거",
+  "uninstall_done": "SSH 사이드바를 제거했습니다",
+  "uninstall_failed": "제거할 수 없습니다",
+  "after_command": "연결 후 실행",
+  "after_command_hint": "예: export abc=1 (연결 유지)",
+  "v_both_commands": "\"원격 명령\"(연결 종료)과 \"연결 후 실행\"(연결 유지) 중 하나만 사용하세요.",
+  "session_gone": "세션이 더 이상 없습니다"
 }

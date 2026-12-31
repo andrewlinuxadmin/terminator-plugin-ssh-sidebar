@@ -128,5 +128,16 @@
   "ignored_entries": "Ignorierte ungültige Einträge: {count}",
   "damaged_file": "Die Sitzungsdatei enthält Formatfehler.",
   "menu_about": "Über",
-  "about_comments": "Seitenleiste für SSH-Sitzungen in Terminator"
+  "about_comments": "Seitenleiste für SSH-Sitzungen in Terminator",
+  "about_ai": "Mit Unterstützung von KI erstellt",
+  "menu_uninstall": "Plugin deinstallieren…",
+  "uninstall_question": "SSH-Seitenleiste deinstallieren?",
+  "uninstall_detail": "Die Plugin-Dateien in {folder} werden gelöscht und das Plugin deaktiviert. Sitzungen, Einstellungen und gespeicherte Passwörter bleiben erhalten.",
+  "uninstall_confirm": "Deinstallieren",
+  "uninstall_done": "Die SSH-Seitenleiste wurde deinstalliert",
+  "uninstall_failed": "Deinstallation fehlgeschlagen",
+  "after_command": "Beim Verbinden ausführen",
+  "after_command_hint": "z. B. export abc=1 (bleibt verbunden)",
+  "v_both_commands": "Entweder „Entfernter Befehl“ (trennt) oder „Beim Verbinden ausführen“ (bleibt), nicht beides.",
+  "session_gone": "die Sitzung existiert nicht mehr"
 }

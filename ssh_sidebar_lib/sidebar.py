@@ -18,11 +18,13 @@ import sys
 from gi.repository import Gdk, GLib, Gtk
 
 from terminatorlib import plugin
+from terminatorlib.config import Config
 from terminatorlib.terminator import Terminator
 from terminatorlib.util import err, get_config_dir
 from terminatorlib.window import Window
 
-from ssh_sidebar_lib import i18n, prefs_page, settings, transfer_ui, update_ui
+from ssh_sidebar_lib import i18n, icons, install, prefs_page, settings, transfer_ui
+from ssh_sidebar_lib import uninstall, update_ui
 from ssh_sidebar_lib.dialog import show_error
 from ssh_sidebar_lib.i18n import tr
 from ssh_sidebar_lib.panel import SessionPanel, data_file, refresh_all
@@ -76,15 +78,13 @@ def _build_sidebar(window):
     title.set_markup('<b>%s</b>' % GLib.markup_escape_text(tr('title')))
     header.pack_start(title, True, True, 0)
 
-    close = Gtk.Button.new_from_icon_name('window-close-symbolic',
-                                          Gtk.IconSize.MENU)
+    close = icons.button('close', Gtk.IconSize.MENU)
     close.set_relief(Gtk.ReliefStyle.NONE)
     close.set_tooltip_text(tr('hide_tooltip'))
     close.connect('clicked', lambda _button: _set_visible(window, False))
     header.pack_end(close, False, False, 0)
 
-    gear = Gtk.Button.new_from_icon_name('emblem-system-symbolic',
-                                         Gtk.IconSize.MENU)
+    gear = icons.button('settings', Gtk.IconSize.MENU)
     gear.set_relief(Gtk.ReliefStyle.NONE)
     gear.set_tooltip_text(tr('settings_tooltip'))
     gear.connect('clicked', lambda button: _open_menu(window, button))
@@ -127,7 +127,9 @@ def _rebuild_sidebars():
 
 
 def _open_menu(window, button):
-    menu = transfer_ui.build_menu(window, lambda: GLib.idle_add(_reload))
+    menu = transfer_ui.build_menu(
+        window, lambda: GLib.idle_add(_reload),
+        lambda: GLib.idle_add(_uninstall, window))
     menu.attach_to_widget(button, None)
     menu.popup_at_widget(button, Gdk.Gravity.SOUTH_EAST,
                          Gdk.Gravity.NORTH_EAST, None)
@@ -323,6 +325,53 @@ def _unpatch_window():
         Window.remove = _original['remove']
         del Window.get_child  # the inherited Gtk.Bin.get_child applies again
         _original.clear()
+
+
+def _confirm_uninstall(window):
+    dialog = Gtk.MessageDialog(transient_for=window, modal=True,
+                               message_type=Gtk.MessageType.WARNING,
+                               text=tr('uninstall_question'))
+    dialog.format_secondary_text(
+        tr('uninstall_detail', folder=install.plugins_folder()))
+    dialog.add_buttons(tr('cancel'), Gtk.ResponseType.CANCEL,
+                       tr('uninstall_confirm'), Gtk.ResponseType.OK)
+    dialog.set_default_response(Gtk.ResponseType.CANCEL)
+    response = dialog.run()
+    dialog.destroy()
+    return response == Gtk.ResponseType.OK
+
+
+def _disable_plugin():
+    """Turn the plugin off now and in Terminator's configuration."""
+    config = Config()
+    config['enabled_plugins'] = [
+        name for name in config['enabled_plugins'] if name != 'SSHSidebar']
+    config.save()
+    registry = plugin.PluginRegistry()
+    if 'SSHSidebar' in registry.instances:
+        registry.disable('SSHSidebar')  # removes the sidebar when idle
+    registry.available_plugins.pop('SSHSidebar', None)
+
+
+def _uninstall(window):
+    if not _confirm_uninstall(window):
+        return False
+    try:
+        uninstall.remove(install.plugins_folder())
+    except (OSError, install.UpdateError) as ex:
+        show_error(window, tr('uninstall_failed'), str(ex))
+        return False
+    try:
+        _disable_plugin()
+    except Exception as ex:  # the files are gone; say what is left to do
+        err('SSHSidebar: could not disable the plugin: %s' % ex)
+    prefs_page.uninstall()
+    done = Gtk.MessageDialog(message_type=Gtk.MessageType.INFO,
+                             text=tr('uninstall_done'))
+    done.add_button(tr('close'), Gtk.ResponseType.CLOSE)
+    done.connect('response', lambda d, _response: d.destroy())
+    done.show()
+    return False
 
 
 def _reload():

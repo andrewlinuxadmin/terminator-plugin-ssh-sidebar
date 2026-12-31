@@ -7,7 +7,7 @@ from gi.repository import GLib, Gtk, Pango
 from terminatorlib.terminator import Terminator
 from terminatorlib.util import err, get_config_dir
 
-from ssh_sidebar_lib import command, store, vault
+from ssh_sidebar_lib import command, icons, menus, store, vault
 from ssh_sidebar_lib.dialog import SessionDialog, show_error
 from ssh_sidebar_lib.i18n import tr
 
@@ -108,22 +108,22 @@ class SessionPanel(Gtk.Box):
         self.pack_start(self.warning, False, False, 0)
 
         bar = Gtk.Box(spacing=4)
-        self._button(bar, 'list-add-symbolic', tr('new_tooltip'),
+        self._button(bar, 'add', tr('new_tooltip'),
                      self.add_session)
         self.edit_button = self._button(
-            bar, 'document-edit-symbolic', tr('edit_tooltip'),
+            bar, 'edit', tr('edit_tooltip'),
             lambda: self.edit_session(self._selected_id()))
         self.remove_button = self._button(
-            bar, 'user-trash-symbolic', tr('remove_tooltip'),
+            bar, 'trash', tr('remove_tooltip'),
             lambda: self.remove_session(self._selected_id()))
         self.connect_button = self._button(
-            bar, 'network-server-symbolic', tr('connect_tooltip'),
+            bar, 'connect', tr('connect_tooltip'),
             lambda: self._connect(self.list.get_selected_row(), 'tab'))
         self.pack_start(bar, False, False, 0)
         self.refresh()
 
     def _button(self, bar, icon, tooltip, action):
-        button = Gtk.Button.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
+        button = icons.button(icon)
         button.set_tooltip_text(tooltip)
         button.connect('clicked', lambda _button: action())
         bar.pack_start(button, True, True, 0)
@@ -273,28 +273,24 @@ class SessionPanel(Gtk.Box):
     # Context menu ----------------------------------------------------------
 
     def _menu(self, row):
-        menu = Gtk.Menu()
-        entries = (
-            (tr('menu_tab'), lambda: self._connect(row, 'tab')),
+        menu = menus.build((
+            (tr('menu_tab'), 'new-tab',
+             lambda: self._connect(row, 'tab')),
             (tr('menu_right'),
+             'split-right',
              lambda: self._connect(row, 'right')),
             (tr('menu_below'),
+             'split-below',
              lambda: self._connect(row, 'below')),
-            (tr('menu_here'),
+            (tr('menu_here'), 'terminal',
              lambda: self._connect(row, 'here')),
             None,
-            (tr('menu_edit'), lambda: self.edit_session(row.session_id)),
-            (tr('menu_remove'), lambda: self.remove_session(row.session_id)),
-        )
-        for entry in entries:
-            if entry is None:
-                menu.append(Gtk.SeparatorMenuItem())
-                continue
-            item = Gtk.MenuItem(label=entry[0])
-            item.connect('activate', lambda _item, action=entry[1]: action())
-            menu.append(item)
+            (tr('menu_edit'), 'edit',
+             lambda: self.edit_session(row.session_id)),
+            (tr('menu_remove'), 'trash',
+             lambda: self.remove_session(row.session_id)),
+        ))
         menu.attach_to_widget(self.list, None)
-        menu.show_all()
         return menu
 
     def _on_button_press(self, _list, event):

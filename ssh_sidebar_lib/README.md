@@ -122,7 +122,8 @@ must match exactly (for example, `port` is a string and `agent` is a boolean).
 | `dynamic_forwards` | string | `-D` | Space separated |
 | `options` | list of strings | `-o` | Each one as `Key=value` |
 | `extra_args` | string | | Any other arguments |
-| `remote_command` | string | | Runs with a terminal (`-t`) |
+| `remote_command` | string | | Runs with a terminal (`-t`), then disconnects |
+| `after_command` | string | | Runs after connecting and stays connected |
 
 Rules applied when importing:
 
@@ -134,7 +135,8 @@ Rules applied when importing:
   is unchanged (`host`, `user`, `port`, `identity`, `jump`, `options` and
   `extra_args`).
 
-Only import files you trust: `options`, `extra_args` and `remote_command` can
+Only import files you trust: `options`, `extra_args`, `remote_command` and
+`after_command` can
 run commands when you connect.
 
 ## Code layout
@@ -145,6 +147,9 @@ run commands when you connect.
 | `sidebar.py` | The plugin: attaches the sidebar to the window, reload |
 | `cli.py` | Command line interface |
 | `about.py` | About window |
+| `menus.py` | Menu entries with icons |
+| `uninstall.py` | Removes the plugin's files |
+| `icons.py`, `icons/` | The plugin's own icons, the same on every system |
 | `watcher.py` | Notices changes to the sessions file |
 | `update.py`, `install.py`, `update_ui.py`, `version.py` | Updates |
 | `panel.py` | Session list, context menu and connection |
@@ -172,6 +177,19 @@ To add a language, copy `translations/en.json` to `<code>.json` (for example
   copied to `ssh_servers.json.broken-<date>-*`.
 
 The sidebar says how many entries it ignored.
+
+## Commands on the server
+
+- **Remote command** runs instead of a shell; the connection ends with it.
+- **Run on connect** (`after_command`, `--after-command`) runs and leaves you in a
+  shell, for example `export abc=1` or `cd /var/log`. Only one of the two can be
+  filled in, on a single line (separate several commands with `;`).
+
+With bash on the server, the command runs inside the interactive shell, after the
+usual profile files, so variables, aliases and the current directory stay. It is
+not a login shell (`~/.bash_logout` is not run). With other shells, the command
+runs first and then a login shell starts, which keeps only exported variables and
+the current directory. The server needs `sh`.
 
 ## Command line
 
@@ -210,6 +228,13 @@ and checked for completeness and syntax, but it is not signed.
 
 To publish a release, set `VERSION` in `ssh_sidebar_lib/version.py` and create a
 GitHub release tagged `v<VERSION>`.
+
+## Uninstall
+
+Choose *Uninstall plugin…* in the sidebar's options menu and confirm. The plugin
+files are deleted and the plugin is disabled, without closing terminals. Your
+sessions (`ssh_servers.json`), preferences (`ssh_sidebar.json`) and the passwords
+in the keyring are kept, so a new install finds them again.
 
 ## Tests
 

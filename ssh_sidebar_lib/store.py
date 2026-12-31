@@ -27,6 +27,7 @@ DEFAULTS = {
     'options': [],          # -o Key=value
     'extra_args': '',
     'remote_command': '',
+    'after_command': '',    # run, then keep the shell
     'has_password': False,
     'has_passphrase': False,
 }
@@ -197,6 +198,8 @@ def validate(session):
     if any(ord(c) < 32 or ord(c) == 127 for t in texts + session['options']
            for c in t):
         return tr('v_control')
+    if session['after_command'] and session['remote_command']:
+        return tr('v_both_commands')
     for option in session['options']:
         if '=' not in option:
             return tr('v_option', option=option)

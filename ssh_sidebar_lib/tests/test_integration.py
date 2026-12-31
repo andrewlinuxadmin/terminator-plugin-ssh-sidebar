@@ -147,6 +147,17 @@ class TerminatorTest(unittest.TestCase):
         self.assertEqual(after['pids'], report['before']['pids'])
         self.assert_attached(after, 'HPaned', 2)
 
+    def test_uninstall_removes_the_plugin_and_keeps_the_terminals(self):
+        report = run_scenario('uninstall')
+        after = report['uninstalled']
+        self.assertEqual(after['files'], [])
+        self.assertNotIn('SSHSidebar', after['enabled'])
+        self.assertEqual(
+            (after['sidebar'], after['child'], after['parent_is_window']),
+            (False, 'HPaned', True))
+        self.assertEqual(after['pids'], report['pids'])
+        self.assertEqual(report['split_after']['terminals'], 3)
+
     def test_sessions_added_by_the_cli_appear_by_themselves(self):
         report = run_scenario('watch', {'refresh_interval': 1})
         self.assertEqual(report['before'], ['closed port'])

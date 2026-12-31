@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 import helpers
-from helpers import GtkTestCase, walk
+from helpers import GtkTestCase, texts, walk
 from ssh_sidebar_lib import store, transfer, version
 
 if helpers.has_display():
@@ -205,14 +205,14 @@ class ConflictTest(UiCase):
 @helpers.needs_display
 class WindowsTest(GtkTestCase):
     def test_gear_menu(self):
-        reload = mock.Mock()
-        menu = transfer_ui.build_menu(self.window(), reload)
+        reload, uninstall = mock.Mock(), mock.Mock()
+        menu = transfer_ui.build_menu(self.window(), reload, uninstall)
         items = [i for i in menu.get_children()
                  if not isinstance(i, Gtk.SeparatorMenuItem)]
         self.assertEqual(
-            [i.get_label() for i in items],
+            [texts(i)[0] for i in items],
             ['Import sessions…', 'Export sessions…', 'Check for updates…',
-             'Reload SSH sidebar', 'About'])
+             'Reload SSH sidebar', 'About', 'Uninstall plugin…'])
         with mock.patch.object(transfer_ui, 'import_sessions') as load, \
                 mock.patch.object(transfer_ui, 'export_sessions') as dump, \
                 mock.patch.object(transfer_ui.update_ui, 'check') as update, \
@@ -223,7 +223,15 @@ class WindowsTest(GtkTestCase):
         dump.assert_called_once()
         reload.assert_called_once_with()
         about.assert_called_once()
+        uninstall.assert_called_once_with()
         self.assertEqual(update.call_args[0][1:], (True, reload))
+
+    def test_every_menu_entry_has_an_icon(self):
+        menu = transfer_ui.build_menu(self.window(), mock.Mock(), mock.Mock())
+        for item in menu.get_children():
+            if not isinstance(item, Gtk.SeparatorMenuItem):
+                self.assertTrue(
+                    [w for w in walk(item) if isinstance(w, Gtk.Image)])
 
     def test_about_window(self):
         dialog = transfer_ui.about.show(self.window())
@@ -231,7 +239,8 @@ class WindowsTest(GtkTestCase):
         self.assertEqual(
             (dialog.get_version(), dialog.get_copyright(),
              dialog.get_license_type()),
-            (version.VERSION, '© 2026 Andrew Carlos', Gtk.License.GPL_3_0))
+            (version.VERSION, 'Copyright 2026 Andrew Carlos', Gtk.License.GPL_3_0))
+        self.assertIn('Created with the help of AI', dialog.get_comments())
         self.assertEqual(dialog.get_website(),
                          'https://github.com/' + version.REPOSITORY)
 

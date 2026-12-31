@@ -128,5 +128,16 @@
   "ignored_entries": "الإدخالات غير الصالحة المتجاهلة: {count}",
   "damaged_file": "ملف الجلسات يحتوي على أخطاء في التنسيق.",
   "menu_about": "حول",
-  "about_comments": "شريط جانبي لجلسات SSH في Terminator"
+  "about_comments": "شريط جانبي لجلسات SSH في Terminator",
+  "about_ai": "أُنشئ بمساعدة الذكاء الاصطناعي",
+  "menu_uninstall": "إلغاء تثبيت الإضافة…",
+  "uninstall_question": "هل تريد إلغاء تثبيت شريط SSH؟",
+  "uninstall_detail": "ستُحذف ملفات الإضافة في {folder} وتُعطَّل الإضافة. تبقى جلساتك وتفضيلاتك وكلمات المرور المحفوظة.",
+  "uninstall_confirm": "إلغاء التثبيت",
+  "uninstall_done": "أُلغي تثبيت شريط SSH",
+  "uninstall_failed": "تعذر إلغاء التثبيت",
+  "after_command": "تنفيذ عند الاتصال",
+  "after_command_hint": "مثال: export abc=1 (يبقى متصلاً)",
+  "v_both_commands": "استخدم «الأمر البعيد» (يقطع) أو «تنفيذ عند الاتصال» (يبقى)، لا كليهما.",
+  "session_gone": "لم تعد الجلسة موجودة"
 }

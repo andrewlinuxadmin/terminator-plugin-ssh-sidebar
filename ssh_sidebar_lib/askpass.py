@@ -96,19 +96,31 @@ def ask_on_terminal(prompt):
 
 
 def launch(argv):
-    """askpass.py [--file FILE] --ssh ID ssh ...: start ssh."""
+    """askpass.py [--file FILE] --ssh ID ssh ... | --run ID: start ssh.
+
+    With --run the ssh arguments come from the saved session.
+    """
     data_file = command.default_data_file()
     if argv[0] == '--file':
         data_file, argv = argv[1], argv[2:]
-    os.environ.update(SSH_ASKPASS=command.ASKPASS,
-                      SSH_ASKPASS_REQUIRE='force',
-                      SSH_SIDEBAR_FILE=data_file,
-                      SSH_SIDEBAR_SESSION=argv[1])
-    os.execvp(argv[2], argv[2:])
+    action, session_id, args = argv[0], argv[1], argv[2:]
+    use_askpass = True
+    if action == '--run':
+        session = store.find(store.load(data_file), session_id)
+        if not session:
+            sys.exit(tr('askpass_error', error=tr('session_gone')))
+        args = command.build_args(session)
+        use_askpass = session['has_password'] or session['has_passphrase']
+    if use_askpass:
+        os.environ.update(SSH_ASKPASS=command.ASKPASS,
+                          SSH_ASKPASS_REQUIRE='force',
+                          SSH_SIDEBAR_FILE=data_file,
+                          SSH_SIDEBAR_SESSION=session_id)
+    os.execvp(args[0], args)
 
 
 def main():
-    if sys.argv[1:2] in (['--file'], ['--ssh']):
+    if sys.argv[1:2] in (['--file'], ['--ssh'], ['--run']):
         launch(sys.argv[1:])
     prompt = sys.argv[1] if len(sys.argv) > 1 else ''
     value = None

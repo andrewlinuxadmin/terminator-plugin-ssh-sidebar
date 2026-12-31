@@ -22,7 +22,8 @@ MAIN = 'ssh_sidebar.py'
 LIB = 'ssh_sidebar_lib'
 REQUIRED = (MAIN, LIB + '/__init__.py', LIB + '/version.py',
             LIB + '/panel.py', LIB + '/sidebar.py',
-            LIB + '/translations/en.json')
+            LIB + '/translations/en.json',
+            LIB + '/icons/logo.svg')
 EXECUTABLE = (LIB + '/askpass.py', LIB + '/cli.py')
 MAX_BYTES = 10 * 1024 * 1024
 BACKUP = 'ssh_sidebar_backup'

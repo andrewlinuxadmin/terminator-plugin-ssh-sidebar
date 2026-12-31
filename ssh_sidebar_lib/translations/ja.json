@@ -128,5 +128,16 @@
   "ignored_entries": "無視した無効な項目: {count}",
   "damaged_file": "セッションファイルに書式の誤りがあります。",
   "menu_about": "このプラグインについて",
-  "about_comments": "Terminator 用 SSH セッションサイドバー"
+  "about_comments": "Terminator 用 SSH セッションサイドバー",
+  "about_ai": "AI の支援を受けて作成されました",
+  "menu_uninstall": "プラグインをアンインストール…",
+  "uninstall_question": "SSH サイドバーをアンインストールしますか？",
+  "uninstall_detail": "{folder} のプラグインファイルを削除し、プラグインを無効にします。セッション、設定、保存したパスワードは残ります。",
+  "uninstall_confirm": "アンインストール",
+  "uninstall_done": "SSH サイドバーをアンインストールしました",
+  "uninstall_failed": "アンインストールできませんでした",
+  "after_command": "接続後に実行",
+  "after_command_hint": "例: export abc=1（接続を維持）",
+  "v_both_commands": "「リモートコマンド」（切断）か「接続後に実行」（維持）のどちらかを使ってください。",
+  "session_gone": "セッションはもう存在しません"
 }

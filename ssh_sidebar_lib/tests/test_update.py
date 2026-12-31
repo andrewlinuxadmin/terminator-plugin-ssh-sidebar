@@ -19,6 +19,7 @@ NEW = {
     'ssh_sidebar_lib/sidebar.py': '',
     'ssh_sidebar_lib/askpass.py': '',
     'ssh_sidebar_lib/translations/en.json': '{}',
+    'ssh_sidebar_lib/icons/logo.svg': '<svg/>',
     'README.md': 'not installed',
 }
 

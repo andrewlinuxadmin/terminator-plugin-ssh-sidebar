@@ -58,7 +58,10 @@ def parser():
     add.add_argument('-o', dest='options', action='append', default=[],
                      metavar='Key=value', help='ssh option (may be repeated)')
     add.add_argument('--keepalive', default='', metavar='SECONDS')
-    add.add_argument('--remote-command', default='', metavar='COMMAND')
+    add.add_argument('--remote-command', default='', metavar='COMMAND',
+                     help='run it and disconnect when it ends')
+    add.add_argument('--after-command', default='', metavar='COMMAND',
+                     help='run it after connecting and stay connected')
     add.add_argument('--extra-args', default='', metavar='ARGS',
                      help='other ssh arguments, e.g. --extra-args="-4"')
     password = add.add_mutually_exclusive_group()
@@ -75,6 +78,7 @@ def session_from(args):
     session = store.new_session()
     for key in ('name', 'port', 'user', 'identity', 'x11', 'agent',
                 'compress', 'verbose', 'jump', 'keepalive', 'remote_command',
+                'after_command',
                 'extra_args'):
         value = getattr(args, key)
         session[key] = value.strip() if isinstance(value, str) else value

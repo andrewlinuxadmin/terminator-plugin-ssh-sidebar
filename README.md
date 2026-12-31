@@ -34,7 +34,7 @@ See [Tests](ssh_sidebar_lib/README.md#tests) for the integration tests.
 
 ## License
 
-Copyright © 2026 Andrew Carlos.
+Copyright 2026 Andrew Carlos.
 
 This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software

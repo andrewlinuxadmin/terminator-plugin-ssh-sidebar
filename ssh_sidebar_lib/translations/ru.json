@@ -128,5 +128,16 @@
   "ignored_entries": "Пропущено неверных записей: {count}",
   "damaged_file": "В файле сеансов есть ошибки формата.",
   "menu_about": "О программе",
-  "about_comments": "Боковая панель SSH-сеансов для Terminator"
+  "about_comments": "Боковая панель SSH-сеансов для Terminator",
+  "about_ai": "Создано с помощью ИИ",
+  "menu_uninstall": "Удалить плагин…",
+  "uninstall_question": "Удалить боковую панель SSH?",
+  "uninstall_detail": "Файлы плагина в {folder} будут удалены, плагин отключён. Сеансы, настройки и сохранённые пароли останутся.",
+  "uninstall_confirm": "Удалить",
+  "uninstall_done": "Боковая панель SSH удалена",
+  "uninstall_failed": "Не удалось удалить",
+  "after_command": "Выполнить при подключении",
+  "after_command_hint": "напр. export abc=1 (сеанс остаётся)",
+  "v_both_commands": "Используйте «Удалённую команду» (отключает) или «Выполнить при подключении» (остаётся), не обе.",
+  "session_gone": "сеанс больше не существует"
 }

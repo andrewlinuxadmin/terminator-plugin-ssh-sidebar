@@ -127,6 +127,8 @@ class SessionDialog:
                     'ServerAliveInterval')
         self._entry(grid, 'remote_command', tr('remote_command'),
                     tr('remote_command_hint'))
+        self._entry(grid, 'after_command', tr('after_command'),
+                    tr('after_command_hint'))
 
     def _tunnels_page(self, tabs):
         grid = self._page(tabs, tr('tab_tunnels'))
@@ -171,7 +173,8 @@ class SessionDialog:
     def read(self):
         session = dict(self.session)
         for key in ('name', 'host', 'port', 'user', 'identity', 'jump',
-                    'keepalive', 'remote_command', 'local_forwards',
+                    'keepalive', 'remote_command', 'after_command',
+                    'local_forwards',
                     'remote_forwards', 'dynamic_forwards', 'extra_args'):
             session[key] = self._text(key).strip()
         for key in ('agent', 'compress', 'verbose'):
@@ -191,8 +194,7 @@ class SessionDialog:
         if not hasattr(self, 'preview'):
             return
         try:
-            line = ' '.join(shlex.quote(a)
-                            for a in command.build_args(self.read()))
+            line = command.preview(self.read())
         except (ValueError, KeyError):
             line = tr('incomplete')
         self.preview.set_text(line)

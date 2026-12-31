@@ -4,7 +4,7 @@ import time
 
 from gi.repository import Gtk
 
-from ssh_sidebar_lib import about, store, transfer, update_ui, vault
+from ssh_sidebar_lib import about, menus, store, transfer, update_ui, vault
 from ssh_sidebar_lib.dialog import show_error
 from ssh_sidebar_lib.i18n import tr
 from ssh_sidebar_lib.panel import data_file, refresh_all
@@ -13,25 +13,22 @@ WITH, WITHOUT = 1, 2
 REPLACE, IGNORE = 3, 4
 
 
-def build_menu(window, reload):
-    """The gear menu; reload() re-reads the plugin."""
-    menu = Gtk.Menu()
-    entries = ((tr('menu_import'), lambda: import_sessions(window)),
-               (tr('menu_export'), lambda: export_sessions(window)),
-               None,
-               (tr('menu_update'),
-                lambda: update_ui.check(window, True, reload)),
-               (tr('menu_reload'), reload),
-               (tr('menu_about'), lambda: about.show(window)))
-    for entry in entries:
-        if entry is None:
-            menu.append(Gtk.SeparatorMenuItem())
-            continue
-        item = Gtk.MenuItem(label=entry[0])
-        item.connect('activate', lambda _item, run=entry[1]: run())
-        menu.append(item)
-    menu.show_all()
-    return menu
+def build_menu(window, reload, uninstall):
+    """The gear menu; reload() re-reads the plugin, uninstall() removes it."""
+    return menus.build((
+        (tr('menu_import'), 'import',
+         lambda: import_sessions(window)),
+        (tr('menu_export'), 'export',
+         lambda: export_sessions(window)),
+        None,
+        (tr('menu_update'), 'update',
+         lambda: update_ui.check(window, True, reload)),
+        (tr('menu_reload'), 'reload', reload),
+        (tr('menu_about'), 'about',
+         lambda: about.show(window)),
+        None,
+        (tr('menu_uninstall'), 'uninstall', uninstall),
+    ))
 
 
 def _message(parent, text, detail, buttons, extra=None):

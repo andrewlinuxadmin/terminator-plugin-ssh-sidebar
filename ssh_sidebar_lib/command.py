@@ -7,6 +7,27 @@ ASKPASS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        'askpass.py')
 
 
+# Run on the server by sh: the command, then an interactive shell that stays. With
+# bash the command runs inside that shell (aliases and variables are kept); other
+# shells only inherit what it exports, and the current directory.
+AFTER_SCRIPT = r"""c=%s
+if [ "${SHELL##*/}" = bash ] && f=$(mktemp); then
+    { printf '%%s\n' 'rm -f -- "$BASH_SOURCE"' \
+        '[ -r /etc/profile ] && . /etc/profile' \
+        'for f in ~/.bash_profile ~/.bash_login ~/.profile ~/.bashrc; do [ -r "$f" ] && { . "$f"; break; }; done'
+      printf '%%s\n' "$c"; } > "$f"
+    exec "$SHELL" --rcfile "$f" -i
+fi
+command eval "$c"
+exec "${SHELL:-/bin/sh}" -l
+"""
+
+
+def after_connecting(line):
+    """The remote command that runs line and keeps the session open."""
+    return 'exec sh -c ' + shlex.quote(AFTER_SCRIPT % shlex.quote(line))
+
+
 def build_args(session):
     args = ['ssh']
     if session['port']:
@@ -29,15 +50,27 @@ def build_args(session):
     for option in session['options']:
         args += ['-o', option]
     args += shlex.split(session['extra_args'])
-    if session['remote_command']:
+    if session['remote_command'] or session['after_command']:
         args.append('-t')   # commands such as top and tmux need a terminal
     destination = session['host']
     if session['user']:
         destination = session['user'] + '@' + destination
     args += ['--', destination]
-    if session['remote_command']:
+    if session['after_command']:
+        args.append(after_connecting(session['after_command']))
+    elif session['remote_command']:
         args.append(session['remote_command'])
     return args
+
+
+def preview(session):
+    """The command for people to read, without the script around it."""
+    after = session['after_command']
+    args = build_args(dict(session, after_command=''))
+    if after:
+        args.insert(args.index('--'), '-t')
+        args.append(after + '; exec $SHELL')
+    return ' '.join(shlex.quote(arg) for arg in args)
 
 
 def default_data_file():
@@ -53,9 +86,12 @@ def shell_line(session, data_file):
     environment so that ssh asks it for the password.
     """
     args = build_args(session)
-    if session['has_password'] or session['has_passphrase']:
-        prefix = [ASKPASS]
-        if data_file != default_data_file():
-            prefix += ['--file', data_file]
+    prefix = [ASKPASS]
+    if data_file != default_data_file():
+        prefix += ['--file', data_file]
+    if session['after_command']:
+        # The script is long: the launcher reads the session instead
+        args = prefix + ['--run', session['id']]
+    elif session['has_password'] or session['has_passphrase']:
         args = prefix + ['--ssh', session['id']] + args
     return ' '.join(shlex.quote(arg) for arg in args)

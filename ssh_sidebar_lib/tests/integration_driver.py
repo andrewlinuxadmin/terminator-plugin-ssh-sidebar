@@ -243,6 +243,36 @@ def scenario_update():
     ]
 
 
+def uninstall_after_confirming():
+    from ssh_sidebar_lib import sidebar
+    Gtk.MessageDialog.run = lambda dialog: Gtk.ResponseType.OK
+    report['pids'] = state()['pids']
+    GLib.idle_add(sidebar._uninstall, window())
+
+
+def after_uninstall():
+    from terminatorlib.config import Config
+    child = window().get_child()
+    here = os.path.dirname(__file__)
+    report['uninstalled'] = {
+        'files': sorted(n for n in os.listdir(here) if n.startswith('ssh_')),
+        'enabled': Config()['enabled_plugins'],
+        'sidebar': bool(getattr(window(), '_ssh_paned', None)),
+        'child': type(child).__name__,
+        'parent_is_window': child.get_parent() is window(),
+        'pids': [t.pid for t in terminals()],
+    }
+
+
+def scenario_uninstall():
+    return [
+        lambda: window().split_axis(terminals()[0], False),
+        uninstall_after_confirming, None, after_uninstall,
+        lambda: terminals()[0].get_parent().split_axis(terminals()[0], True),
+        note('split_after'),
+    ]
+
+
 def scenario_startup():
     return [note('start')]
 

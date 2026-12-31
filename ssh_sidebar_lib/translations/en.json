@@ -128,5 +128,16 @@
   "ignored_entries": "Invalid entries ignored: {count}",
   "damaged_file": "The sessions file has formatting errors.",
   "menu_about": "About",
-  "about_comments": "SSH sessions sidebar for Terminator"
+  "about_comments": "SSH sessions sidebar for Terminator",
+  "about_ai": "Created with the help of AI",
+  "menu_uninstall": "Uninstall plugin…",
+  "uninstall_question": "Uninstall the SSH sidebar?",
+  "uninstall_detail": "The plugin files in {folder} are deleted and the plugin is disabled. Your sessions, preferences and saved passwords are kept.",
+  "uninstall_confirm": "Uninstall",
+  "uninstall_done": "The SSH sidebar was uninstalled",
+  "uninstall_failed": "Could not uninstall",
+  "after_command": "Run on connect",
+  "after_command_hint": "e.g. export abc=1 (stays connected)",
+  "v_both_commands": "Use either \"Remote command\" (disconnects) or \"Run on connect\" (stays), not both.",
+  "session_gone": "the session no longer exists"
 }
