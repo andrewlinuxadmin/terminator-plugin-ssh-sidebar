@@ -311,5 +311,7 @@
   "trash_empty_detail": "Le sessioni rimosse compaiono qui e si possono ripristinare.",
   "update_downloading": "Scaricamento della versione {version}…",
   "update_checking": "Controllo aggiornamenti…",
-  "risk_runs": "viene eseguito su questo computer"
+  "risk_runs": "viene eseguito su questo computer",
+  "debug_mode": "Modalità di debug (per segnalare problemi)",
+  "debug_help": "Registra ciò che fa il plugin, senza nomi, server o password. Ripeti il problema e poi esegui: {command}"
 }

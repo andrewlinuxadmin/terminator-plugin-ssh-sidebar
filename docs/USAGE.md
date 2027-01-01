@@ -473,6 +473,33 @@ keyring and are not part of this.
 To go back, close Terminator, rename the copies to the original names, delete
 `ssh_sidebar_format.json` and install the older version.
 
+## Reporting a problem
+
+**Whenever you open an issue on GitHub, generate the problem report and attach
+it:**
+
+1. Turn on **Debug mode** in *Preferences > Plugins > SSHSidebar*.
+2. Repeat what fails.
+3. Run the report script that comes with the plugin:
+
+   ```bash
+   bash ~/.config/terminator/plugins/ssh_sidebar_lib/report.sh
+   ```
+
+4. Read the `ssh-sidebar-report-*.txt` file it leaves in your home folder, write
+   at the top what happened and attach it to an
+   [issue](https://github.com/andrewlinuxadmin/terminator-plugin-ssh-sidebar/issues).
+
+The report has the versions of the system and of the programs involved, the
+state of the configuration files (counts only), the preferences and the last
+lines of the debug log. It has no session names, hosts, user names or
+passwords, and nothing is sent anywhere. A file name can be given as an
+argument. The script works even when the plugin does not open.
+
+The log is `ssh_sidebar_debug.log` in Terminator's configuration folder,
+readable only by you. It starts over after 512 KB, keeping the previous one as
+`.old`. Turn debug mode off when you are done.
+
 ## Uninstall
 
 Choose *Uninstall plugin…* in the sidebar's options menu and confirm. The plugin

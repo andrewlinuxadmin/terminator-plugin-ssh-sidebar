@@ -63,6 +63,7 @@ Gtk or Terminator, which another test checks. What the command line and
 | `ui/shortcuts.py` | Keyboard shortcuts |
 | `store.py` | `ssh_servers.json` and validation |
 | `settings.py`, `ui/prefs_page.py` | Preferences and their page |
+| `log.py`, `report.sh` | Debug log and the problem report users attach to issues. Reports are public: never log a name, host, user, path, ssh question, secret or exception message |
 | `migrate.py` | Versions of the configuration files |
 | `command.py` | Builds the `ssh` command and checks `-o` options |
 | `vault.py`, `askpass.py` | Keyring, and giving the password to `ssh` |

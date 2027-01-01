@@ -311,5 +311,7 @@
   "trash_empty_detail": "Sessions you remove are listed here and can be restored.",
   "update_downloading": "Downloading version {version}…",
   "update_checking": "Checking for updates…",
-  "risk_runs": "runs on this computer"
+  "risk_runs": "runs on this computer",
+  "debug_mode": "Debug mode (to report problems)",
+  "debug_help": "Records what the plugin does, without names, hosts or passwords. Repeat the problem and then run: {command}"
 }

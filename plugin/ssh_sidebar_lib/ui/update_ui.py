@@ -4,6 +4,7 @@ import threading
 
 from gi.repository import GLib, Gtk
 
+from ssh_sidebar_lib import log
 from ssh_sidebar_lib import install, update
 from ssh_sidebar_lib.i18n import tr
 from ssh_sidebar_lib.version import VERSION
@@ -80,6 +81,7 @@ def start_install(window, tag, reload):
         busy.destroy()
         _installing.clear()
         if error:
+            log.error('update_install_failed', error)
             _show(window, tr('update_install_failed'), str(error))
             return False
         _show(None, tr('update_done', version=tag.lstrip('v')), '')
@@ -93,6 +95,7 @@ def start_install(window, tag, reload):
 def report(window, tag, error, manual, reload=None):
     """Show the result; an automatic check only speaks up for a new version."""
     if error:
+        log.error('update_check_failed', error)
         if manual:
             _show(window, tr('update_failed'), str(error))
     elif update.newer(tag):

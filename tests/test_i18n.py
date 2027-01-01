@@ -131,7 +131,7 @@ class Settings(helpers.TestCase):
                          dict(
             language='system', open_on_start=True, refresh_interval=5,
             font_size=0,
-            check_updates=True, single_folder=False, show_recent=True, recent_count=5, trash_purge=False, trash_days=30, side='left', width=220, shortcut_toggle='<Control><Shift>b', shortcut_search='<Control><Shift>h'))
+            check_updates=True, debug=False, single_folder=False, show_recent=True, recent_count=5, trash_purge=False, trash_days=30, side='left', width=220, shortcut_toggle='<Control><Shift>b', shortcut_search='<Control><Shift>h'))
 
     def test_changing_one_value_keeps_the_others(self):
         settings.save(self.folder, open_on_start=False)

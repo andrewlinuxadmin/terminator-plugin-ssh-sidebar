@@ -34,6 +34,7 @@ class Layout(helpers.TestCase):
             other += [os.path.relpath(os.path.join(root, name), library)
                       for name in names
                       if not name.endswith(('.py', '.svg', '.json'))
+                      and name != 'report.sh'
                       or name.startswith('test_')]
             other += [f for f in folders_ if f not in ('ui', 'icons',
                                                        'translations')]

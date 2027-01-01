@@ -45,6 +45,19 @@ To install by hand, copy what is in the `plugin` folder into the plugins folder.
 Usage, settings, the import file format and the code layout are described in the
 [plugin documentation](docs/USAGE.md).
 
+## Reporting a problem
+
+Turn on **Debug mode** in the plugin's preferences, repeat the problem and run:
+
+```bash
+bash ~/.config/terminator/plugins/ssh_sidebar_lib/report.sh
+```
+
+**Whenever you open an
+[issue](https://github.com/andrewlinuxadmin/terminator-plugin-ssh-sidebar/issues),
+generate this report and attach it.** It has no names, hosts or passwords. See
+[Reporting a problem](docs/USAGE.md#reporting-a-problem).
+
 ## Development
 
 To change the plugin or contribute, read [CONTRIBUTING.md](CONTRIBUTING.md).

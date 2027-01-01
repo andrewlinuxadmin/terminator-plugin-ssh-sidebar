@@ -311,5 +311,7 @@
   "trash_empty_detail": "移除的会话会列在这里，并可恢复。",
   "update_downloading": "正在下载版本 {version}…",
   "update_checking": "正在检查更新…",
-  "risk_runs": "在本机运行"
+  "risk_runs": "在本机运行",
+  "debug_mode": "调试模式（用于报告问题）",
+  "debug_help": "记录插件的操作，不含名称、主机或密码。请重现问题，然后运行：{command}"
 }

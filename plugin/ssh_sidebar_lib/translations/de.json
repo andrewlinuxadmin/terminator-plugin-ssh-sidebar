@@ -311,5 +311,7 @@
   "trash_empty_detail": "Entfernte Sitzungen erscheinen hier und können wiederhergestellt werden.",
   "update_downloading": "Version {version} wird heruntergeladen…",
   "update_checking": "Suche nach Updates…",
-  "risk_runs": "läuft auf diesem Rechner"
+  "risk_runs": "läuft auf diesem Rechner",
+  "debug_mode": "Debug-Modus (um Probleme zu melden)",
+  "debug_help": "Protokolliert, was das Plugin tut, ohne Namen, Server oder Passwörter. Wiederholen Sie das Problem und führen Sie dann aus: {command}"
 }

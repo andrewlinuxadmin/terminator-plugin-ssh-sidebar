@@ -311,5 +311,7 @@
   "trash_empty_detail": "Las sesiones que elimine aparecen aquí y se pueden restaurar.",
   "update_downloading": "Descargando la versión {version}…",
   "update_checking": "Buscando actualizaciones…",
-  "risk_runs": "se ejecuta en este equipo"
+  "risk_runs": "se ejecuta en este equipo",
+  "debug_mode": "Modo de depuración (para informar de problemas)",
+  "debug_help": "Registra lo que hace el plugin, sin nombres, servidores ni contraseñas. Repita el problema y después ejecute: {command}"
 }

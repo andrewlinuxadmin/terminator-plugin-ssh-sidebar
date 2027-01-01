@@ -15,7 +15,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from ssh_sidebar_lib import command, folders, i18n, store  # noqa: E402
+from ssh_sidebar_lib import command, folders, i18n, log, store  # noqa: E402
 from ssh_sidebar_lib.i18n import tr  # noqa: E402
 
 
@@ -73,24 +73,39 @@ def first_attempt(kind):
     return True
 
 
+def question(prompt):
+    """What is asked, without saying who or what for (for the log)."""
+    text = prompt.lower()
+    for word in ('passphrase', 'password', 'senha', 'yes/no', 'code'):
+        if word in text:
+            return word
+    return 'other'
+
+
 def from_vault(prompt):
     # A jump host is another ssh: it inherits the environment, and its question
     # may read the same as that of the destination
     if str(os.getppid()) != os.environ.get('SSH_SIDEBAR_PID'):
+        log.write('askpass', result='another_ssh_asks')
         return None
     session = store.find(store.load(os.environ['SSH_SIDEBAR_FILE']),
                          os.environ['SSH_SIDEBAR_SESSION'])
     if folders.unreliable(os.environ['SSH_SIDEBAR_FILE']):
         # What the folders give is unknown: the address may be another one
         sys.stderr.write(tr('askpass_error', error='ssh_folders.json') + '\n')
+        log.write('askpass', result='folders_unreadable')
         return None
     if session:
         session = folders.effective(os.environ['SSH_SIDEBAR_FILE'], session)
     kind = session and secret_kind(prompt, session)
     if not kind or not first_attempt(kind):
+        log.write('askpass', session=bool(session), question=question(prompt),
+                  result='already_tried' if kind else 'not_for_the_keyring')
         return None
     from ssh_sidebar_lib import vault
     value = vault.lookup(session['id'], kind)
+    log.write('askpass', question=kind,
+              result='not_in_keyring' if value is None else 'answered')
     if value is None:
         sys.stderr.write(tr('askpass_missing') + '\n')
     return value
@@ -136,6 +151,8 @@ def launch(argv):
                           SSH_SIDEBAR_FILE=data_file,
                           SSH_SIDEBAR_SESSION=session_id,
                           SSH_SIDEBAR_PID=str(os.getpid()))  # ssh keeps it
+    log.setup(os.path.dirname(data_file))
+    log.write('ssh_start', mode=action.lstrip('-'), askpass=use_askpass)
     os.execvp(args[0], args)
 
 
@@ -146,9 +163,11 @@ def main():
     value = None
     if not os.environ.get('SSH_ASKPASS_PROMPT'):
         try:
+            log.setup(os.path.dirname(os.environ['SSH_SIDEBAR_FILE']))
             i18n.load(os.path.dirname(os.environ['SSH_SIDEBAR_FILE']))
             value = from_vault(prompt)
         except Exception as ex:  # locked keyring etc.: ask on the terminal
+            log.error('askpass_failed', ex)
             sys.stderr.write(tr('askpass_error', error=ex) + '\n')
     if value is None:
         try:

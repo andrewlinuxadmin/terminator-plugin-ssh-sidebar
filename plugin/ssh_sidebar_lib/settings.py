@@ -16,6 +16,7 @@ DEFAULTS = {
     'open_on_start': True,  # show the sidebar when a window opens
     'refresh_interval': 5,  # seconds between sessions file checks; 0 = never
     'check_updates': True,  # look for a new release when Terminator starts
+    'debug': False,         # record what the plugin does, to report problems
     'font_size': 0,         # of the sidebar, in points; 0 = system's
     'single_folder': False,  # opening a folder closes the others
     'show_recent': True,     # list the last used sessions under Recent

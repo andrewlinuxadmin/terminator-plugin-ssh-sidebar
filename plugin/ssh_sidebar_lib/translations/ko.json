@@ -311,5 +311,7 @@
   "trash_empty_detail": "제거한 세션은 여기에 표시되며 복원할 수 있습니다.",
   "update_downloading": "{version} 버전 다운로드 중…",
   "update_checking": "업데이트 확인 중…",
-  "risk_runs": "이 컴퓨터에서 실행"
+  "risk_runs": "이 컴퓨터에서 실행",
+  "debug_mode": "디버그 모드(문제 보고용)",
+  "debug_help": "이름, 호스트, 암호 없이 플러그인의 동작을 기록합니다. 문제를 다시 재현한 후 다음을 실행하세요: {command}"
 }

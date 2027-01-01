@@ -37,7 +37,8 @@ REQUIRED = (MAIN, LIB + '/__init__.py', LIB + '/version.py',
             LIB + '/ui/panel.py', LIB + '/ui/sidebar.py',
             LIB + '/translations/en.json',
             LIB + '/ui/icons/logo.svg')
-EXECUTABLE = (LIB + '/askpass.py', LIB + '/ssh-sidebar-cli.py')
+EXECUTABLE = (LIB + '/askpass.py', LIB + '/ssh-sidebar-cli.py',
+              LIB + '/report.sh')
 MAX_BYTES = 10 * 1024 * 1024
 BACKUP = 'ssh_sidebar_backup'
 

@@ -8,6 +8,7 @@ import gi
 gi.require_version('Secret', '1')
 from gi.repository import GLib, Secret  # noqa: E402
 
+from ssh_sidebar_lib import log  # noqa: E402
 from ssh_sidebar_lib.i18n import tr  # noqa: E402
 
 PASSWORD = 'password'
@@ -47,6 +48,7 @@ def _responsive(function, *args):
     with guard():
         loop.run()
     if 'error' in outcome:
+        log.error('keyring_failed', outcome['error'])
         raise outcome['error']
     return outcome['value']
 

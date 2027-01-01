@@ -311,5 +311,7 @@
   "trash_empty_detail": "Les sessions supprimées apparaissent ici et peuvent être restaurées.",
   "update_downloading": "Téléchargement de la version {version}…",
   "update_checking": "Recherche de mises à jour…",
-  "risk_runs": "s'exécute sur cet ordinateur"
+  "risk_runs": "s'exécute sur cet ordinateur",
+  "debug_mode": "Mode débogage (pour signaler des problèmes)",
+  "debug_help": "Enregistre ce que fait le greffon, sans noms, serveurs ni mots de passe. Reproduisez le problème, puis exécutez : {command}"
 }

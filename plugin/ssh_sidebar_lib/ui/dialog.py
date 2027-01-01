@@ -1,9 +1,11 @@
 """Form to create and edit an SSH session."""
 
+import sys
 import shlex
 
 from gi.repository import Gdk, GLib, Gtk
 
+from ssh_sidebar_lib import log
 from ssh_sidebar_lib import command, destination
 from ssh_sidebar_lib.ui import appearance, background
 from ssh_sidebar_lib import folders, risk, store, vault
@@ -11,6 +13,8 @@ from ssh_sidebar_lib.i18n import tr
 
 
 def show_error(parent, title, detail):
+    # only who complained: the texts may name a session or a file
+    log.write('error_dialog', where=sys._getframe(1).f_code.co_name)
     dialog = Gtk.MessageDialog(transient_for=parent, modal=True,
                                message_type=Gtk.MessageType.ERROR,
                                text=title)

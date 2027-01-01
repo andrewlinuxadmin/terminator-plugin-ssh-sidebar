@@ -5,18 +5,30 @@ pane only says "this plugin has no configuration options". We replace that metho
 to put our own content there when SSHSidebar is selected.
 """
 
-from gi.repository import GLib, Gtk
+import os
+import shlex
+
+from gi.repository import GLib, Gtk, Pango
 
 from terminatorlib.prefseditor import PrefsEditor
 from terminatorlib.util import err
 
 from ssh_sidebar_lib import i18n, settings
+from ssh_sidebar_lib import install as installer
 from ssh_sidebar_lib.ui import shortcuts
 from ssh_sidebar_lib.i18n import tr
 from ssh_sidebar_lib.version import VERSION
 
 PLUGIN = 'SSHSidebar'
 _originals = {}
+
+
+def report_command():
+    script = os.path.join(installer.plugins_folder(), installer.LIB, 'report.sh')
+    home = os.path.expanduser('~') + os.sep
+    if script.startswith(home):
+        return 'bash ~/' + shlex.quote(script[len(home):])
+    return 'bash ' + shlex.quote(script)
 
 
 def build(values, on_change):
@@ -141,6 +153,18 @@ def build(values, on_change):
     updates.connect('toggled', lambda check: on_change(
         'check_updates', check.get_active()))
     page.pack_start(updates, False, False, 0)
+    debug = Gtk.CheckButton(label=tr('debug_mode'), active=values['debug'])
+    debug.connect('toggled', lambda check: on_change(
+        'debug', check.get_active()))
+    page.pack_start(debug, False, False, 0)
+    # selectable, so that the command can be copied
+    command = Gtk.Label(label=tr('debug_help', command=report_command()),
+                        xalign=0, selectable=True)
+    command.set_line_wrap(True)
+    command.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    command.set_max_width_chars(40)
+    command.set_can_focus(False)
+    page.pack_start(command, False, False, 0)
     version = Gtk.Label(label=tr('version', version=VERSION), xalign=0)
     page.pack_start(version, False, False, 0)
 
@@ -148,6 +172,7 @@ def build(values, on_change):
     page.open_on_start = startup
     page.refresh_interval = interval
     page.check_updates = updates
+    page.debug = debug
     page.font_size = font
     page.single_folder = single
     page.side = side

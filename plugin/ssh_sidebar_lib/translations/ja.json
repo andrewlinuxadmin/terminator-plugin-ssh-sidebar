@@ -311,5 +311,7 @@
   "trash_empty_detail": "削除したセッションはここに表示され、復元できます。",
   "update_downloading": "バージョン {version} をダウンロード中…",
   "update_checking": "更新を確認中…",
-  "risk_runs": "このコンピューターで実行"
+  "risk_runs": "このコンピューターで実行",
+  "debug_mode": "デバッグモード（問題の報告用）",
+  "debug_help": "名前、ホスト、パスワードを含めずにプラグインの動作を記録します。問題を再現してから次を実行してください: {command}"
 }

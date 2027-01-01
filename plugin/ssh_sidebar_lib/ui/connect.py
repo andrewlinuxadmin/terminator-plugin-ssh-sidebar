@@ -9,6 +9,7 @@ from terminatorlib.config import Config
 from terminatorlib.terminator import Terminator
 from terminatorlib.util import err, get_config_dir
 
+from ssh_sidebar_lib import log
 from ssh_sidebar_lib import busy, command, folders, recent
 from ssh_sidebar_lib.ui.dialog import show_error
 from ssh_sidebar_lib.i18n import tr
@@ -42,6 +43,19 @@ def _runs_own_command(terminal):
     except (KeyError, TypeError, ValueError):
         return False
     return bool(words) and os.path.basename(words[0]) not in busy.SHELLS
+
+
+def _log_connect(mode, session, **values):
+    """What kind of connection, never which."""
+    log.write(
+        'connect', mode=mode, password=session['has_password'],
+        passphrase=session['has_passphrase'], jump=bool(session['jump']),
+        x11=session['x11'] or '-', agent=session['agent'],
+        tunnels=sum(bool(session[k]) for k in (
+            'local_forwards', 'remote_forwards', 'dynamic_forwards')),
+        options=','.join(o.partition('=')[0] for o in session['options']
+                         if o.partition('=')[0].isalnum()) or '-',
+        **values)
 
 
 def confirm_unreliable(window, sessions):
@@ -159,6 +173,7 @@ def connect_group(window, session, name):
             terminals = [t for t in terminals if not running[t]]
         elif answer != ALL:
             return
+    _log_connect('group', effective, terminals=len(terminals))
     # feed_child reaches only its own terminal, whatever is being broadcast
     for terminal in terminals:
         terminal.vte.feed_child(line.encode())
@@ -177,6 +192,7 @@ def connect(window, session, mode, confirmed=False):
     session = folders.effective(data_file(), session)
     line = command.shell_line(session, data_file()) + '\n'
     terminal = current_terminal(window)
+    _log_connect(mode, session, busy=bool(busy.program(terminal)))
     if mode == 'here':
         program = busy.program(terminal)
         if program:  # the line would be typed into that program
@@ -199,6 +215,7 @@ def connect(window, session, mode, confirmed=False):
     created = [t for t in Terminator().terminals if t not in before]
     if not created:
         err('SSHSidebar: could not open a new terminal')
+        log.write('connect_failed', reason='no_new_terminal')
         return
     if mode == 'tab':
         _name_tab(window, session['name'])

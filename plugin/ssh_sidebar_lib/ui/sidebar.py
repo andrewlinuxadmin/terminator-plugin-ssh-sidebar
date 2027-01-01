@@ -21,13 +21,15 @@ from terminatorlib import plugin
 from terminatorlib.config import Config
 from terminatorlib.terminator import Terminator
 from terminatorlib.util import err, get_config_dir
+from terminatorlib.version import APP_VERSION
 from terminatorlib.window import Window
 
 from ssh_sidebar_lib import folders, i18n, install, migrate
 from ssh_sidebar_lib.ui import fonts, icons, prefs_page
 from ssh_sidebar_lib import recent, settings
 from ssh_sidebar_lib.ui import shortcuts
-from ssh_sidebar_lib import trash, uninstall
+from ssh_sidebar_lib import log, trash, uninstall
+from ssh_sidebar_lib.version import VERSION
 from ssh_sidebar_lib.ui import transfer_ui, update_ui
 from ssh_sidebar_lib.ui.dialog import show_error
 from ssh_sidebar_lib.i18n import tr
@@ -303,6 +305,7 @@ def _save_setting(key, value):
     except OSError as ex:
         show_error(None, tr('save_failed'), str(ex))
         return
+    log.write('setting', key=key, value=value)
     if key == 'language':
         _rebuild_sidebars()
     elif key == 'refresh_interval':
@@ -575,6 +578,7 @@ def _reload():
             del sys.modules[name]
         sys.modules.update(previous)
         err('SSHSidebar: reload failed: %s' % ex)
+        log.error('reload_failed', ex)
         dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.ERROR,
                                    text=tr('reload_failed'))
         dialog.format_secondary_text('%s: %s' % (type(ex).__name__, ex))
@@ -618,6 +622,11 @@ class SSHSidebar(plugin.MenuItem):
         global _enabled
         plugin.MenuItem.__init__(self)
         _patch_window()
+        log.setup(get_config_dir())
+        log.watch_errors()
+        log.write('start', version=VERSION, terminator=APP_VERSION,
+                  python='%d.%d.%d' % sys.version_info[:3],
+                  session=os.environ.get('XDG_SESSION_TYPE', '-'))
         upgrade_config()  # before anything reads the settings
         prefs_page.install(_is_enabled, _save_setting, _settings)
         i18n.load(get_config_dir())

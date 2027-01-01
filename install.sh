@@ -65,7 +65,8 @@ main() {
     mkdir -p "$staging" || fail "cannot write to $plugins"
     cp -R "$source/ssh_sidebar_lib" "$source/ssh_sidebar.py" "$staging/" ||
         { rm -rf "$staging"; fail "could not copy the plugin"; }
-    chmod +x "$staging/ssh_sidebar_lib/askpass.py" "$staging/ssh_sidebar_lib/ssh-sidebar-cli.py"
+    chmod +x "$staging/ssh_sidebar_lib/askpass.py" "$staging/ssh_sidebar_lib/ssh-sidebar-cli.py" \
+        "$staging/ssh_sidebar_lib/report.sh"
     saved=
     if [ -d "$plugins/ssh_sidebar_lib" ]; then
         saved=1
