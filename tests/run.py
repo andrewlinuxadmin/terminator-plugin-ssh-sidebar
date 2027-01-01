@@ -24,6 +24,7 @@ import faulthandler
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -177,12 +178,39 @@ class Progress:
                 flush=True)
 
 
+RUNNING = set()  # the process group of each job that is going on
+
+
+def end_group(group):
+    """Kill what a job started and did not stop: an sshd, ssh, Terminator."""
+    try:
+        os.killpg(group, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass  # all of it ended already
+
+
+def stop_all():
+    for group in list(RUNNING):
+        end_group(group)
+
+
+def watch(process):
+    # A test that is killed cleans nothing up, and what it leaves behind
+    # may hold the output open
+    process.wait()
+    end_group(process.pid)
+    RUNNING.discard(process.pid)
+
+
 def run(job, progress):
     process = subprocess.Popen(
         [sys.executable, '-B', os.path.abspath(__file__), '--child', *job],
         cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, errors='replace')
-    timer = threading.Timer(300, process.kill)
+        text=True, errors='replace', start_new_session=True)
+    RUNNING.add(process.pid)
+    watcher = threading.Thread(target=watch, args=(process,))
+    watcher.start()
+    timer = threading.Timer(300, end_group, (process.pid,))
     timer.start()
     rest = []
     for line in process.stdout:
@@ -192,6 +220,7 @@ def run(job, progress):
         if before:
             rest.append(before + '\n')
     code = process.wait()
+    watcher.join()
     timer.cancel()
     output = ''.join(rest)
     if code < 0:
@@ -322,17 +351,26 @@ def main():
     else:
         chosen, expected = [[found[args.test - 1]]], 1
     progress = Progress(expected, numbers)
+    # The jobs have sessions of their own: a signal to this process, Ctrl+C
+    # included, does not reach them
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, lambda number, frame: sys.exit(128 + number))
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        running = [pool.submit(run, job, progress) for job in chosen]
-        for finished in concurrent.futures.as_completed(running):
-            job, code, ran, skip, output = finished.result()
-            total += ran
-            skipped += skip
-            if code or not ran:
-                failed.append(title(job))
-                with progress.lock:
-                    print('=' * 70, '\nFAILED:', title(job),
-                          '\n' + output[-4000:], flush=True)
+        try:
+            running = [pool.submit(run, job, progress) for job in chosen]
+            for finished in concurrent.futures.as_completed(running):
+                job, code, ran, skip, output = finished.result()
+                total += ran
+                skipped += skip
+                if code or not ran:
+                    failed.append(title(job))
+                    with progress.lock:
+                        print('=' * 70, '\nFAILED:', title(job),
+                              '\n' + output[-4000:], flush=True)
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            stop_all()
+            raise
     print('Ran %d tests in %.1fs with %d processes; skipped=%d' % (
         total, time.monotonic() - started, args.jobs, skipped))
     print('FAILED: ' + ', '.join(failed) if failed else 'OK')

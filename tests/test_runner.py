@@ -2,6 +2,9 @@ import contextlib
 import io
 import json
 import os
+import sys
+import tempfile
+import textwrap
 import time
 import unittest
 from unittest import mock
@@ -64,6 +67,47 @@ class Jobs(helpers.TestCase):
                                     [run.SLOW + '.C.test_y']])
         for job in jobs:  # one module per process
             self.assertEqual(len({n.split('.')[0] for n in job}), 1)
+
+
+def alive(pid):
+    try:
+        with open('/proc/%d/stat' % pid) as handle:
+            return handle.read().rsplit(')', 1)[1].split()[0] != 'Z'
+    except OSError:
+        return False
+
+
+class LeftBehind(helpers.TestCase):
+    def test_what_a_killed_test_started_is_stopped(self):
+        # A test that dies as the time limit kills it, with a program of its
+        # own still running and holding the output
+        with tempfile.TemporaryDirectory() as folder:
+            note = os.path.join(folder, 'pid')
+            with open(os.path.join(folder, 'test_dies.py'), 'w') as handle:
+                handle.write(textwrap.dedent("""
+                    import os, subprocess, unittest
+
+
+                    class Dies(unittest.TestCase):
+                        def test_dies(self):
+                            left = subprocess.Popen(['sleep', '30'])
+                            with open(%r, 'w') as handle:
+                                handle.write(str(left.pid))
+                            os._exit(1)
+                """) % note)
+            started = time.monotonic()
+            with mock.patch.dict(os.environ, PYTHONPATH=os.pathsep.join(
+                    [folder, *sys.path])):
+                code = run.run(['test_dies.Dies.test_dies'], None)[1]
+            self.assertEqual(code, 1)
+            self.assertLess(time.monotonic() - started, 20)
+            with open(note) as handle:
+                left = int(handle.read())
+        end = time.monotonic() + 5
+        while alive(left) and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertFalse(alive(left))
+        self.assertEqual(run.RUNNING, set())
 
 
 class NewestRelease(helpers.TestCase):
