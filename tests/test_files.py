@@ -596,7 +596,7 @@ class OverSftp(Channels, helpers.TestCase):
         run = shellfs.Client._run
 
         def elsewhere(client, script, **values):  # a root of its own
-            if script.startswith('[ -f '):
+            if '[ -f ' in script:
                 raise shellfs.Error('not there', 2)
             return run(client, script, **values)
 

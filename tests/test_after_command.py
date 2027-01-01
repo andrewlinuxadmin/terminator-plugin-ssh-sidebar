@@ -21,7 +21,7 @@ class Arguments(helpers.TestCase):
         args = command.build_args(self.session(after_command='export abc=1'))
         self.assertIn('-t', args)
         self.assertEqual(args[-2], 'example.com')
-        self.assertTrue(args[-1].startswith('exec sh -c '))
+        self.assertTrue(args[-1].startswith(command.WITHOUT_SH + 'sh -c '))
 
     def test_the_typed_line_stays_short(self):
         session = self.session(after_command='export abc=1')

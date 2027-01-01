@@ -165,10 +165,34 @@ is made on your computer. A file over 64 MB is not written into over SFTP, since
 no copy of it is kept.
 
 If the server refuses the SFTP subsystem, the same actions use commands over
-`ssh` (`cat`, `mv`, `rm`, `mkdir`, `chmod`, `stat`), which need `sh` and
-`base64` there. Cancelling a deletion made this way does not stop the `rm`
+`ssh`, which need `sh` there. Cancelling a deletion made this way does not stop the `rm`
 already running on the server. A server that allows only one session per
 connection (`MaxSessions 1`) has no channel left for the panel.
+
+### What the server has to have
+
+Connecting needs nothing on the server beyond its login shell. With SFTP the
+panel works without any command. Commands are used when they are there and they
+make a better job of it; when one is not, the action goes another way or is
+refused, with a message naming the command, before anything is changed.
+
+| Missing on the server | With SFTP | Without SFTP (commands) |
+|---|---|---|
+| `sh` | All work but recursive permissions; tar.gz is made on your computer | The panel cannot be used |
+| `cat` | Saving and transfers go over SFTP | No reading or writing of files |
+| `stat` | All work; owners are shown as numbers | Nothing but listing, which needs GNU `find` |
+| `find` | Recursive permissions are refused | Listing works; recursive permissions are refused |
+| `rm` | Deleting and saving go over SFTP | No deleting or saving |
+| `mv`, `mkdir`, `rmdir`, `readlink` | Not used | The action that needs it is refused |
+| `chmod` | Recursive permissions are refused | Permissions cannot be changed; new files stay private (`0600`) |
+| `chown` | Only numbers are accepted | Owner and group cannot be changed |
+| `cp` | Not used | Not needed (`cat` makes the copy) |
+| `mktemp` | A save into a read-only folder asks before writing without a copy | The same |
+| `sha256sum`, `head` | Resuming reads the server's part again to compare it | The same |
+| `tar`, `gzip` | tar.gz is made on your computer | The same |
+| `base64` | Not used | Not used |
+
+BusyBox and BSD forms of `stat` and `find` are handled.
 
 ### The connection
 
@@ -192,7 +216,7 @@ command line: `--sftp on|off|inherit` on `add`, `edit` and `folder defaults`.
 - Only connections started from the sidebar are covered, not an `ssh` typed in
   the terminal.
 - A server with `MaxSessions 1` has no channel left for the panel. Without SFTP
-  it needs `sh` and `base64`; a server with neither SFTP nor a POSIX shell
+  it needs `sh`; a server with neither SFTP nor a POSIX shell
   cannot be used. Windows servers and network equipment were not tested.
 - Transfers stop beyond 200,000 files and folders; folders deeper than 64 levels
   are not copied, and over SFTP alone deleting stops beyond 100.
@@ -246,9 +270,11 @@ server's configuration. Because of that:
   which `exit` and `Ctrl+D` do not);
 - other shells, `tmux` and sessions with a *Remote command* (also one set in the
   `ssh` configuration) do not report the folder;
-- the server needs a POSIX `sh` (and `base64`). **Network equipment, Windows
-  servers and restricted shells may refuse the connection: leave it off for
-  them.**
+- the server needs a POSIX `sh`, and `mktemp` and `cat` for the hook. Without
+  them you get the usual shell, which does not report the folder (without `sh`,
+  *Run on connect* does not run either). **Network equipment, Windows servers
+  and restricted shells with no `sh` in their `PATH` may refuse the connection:
+  leave it off, and *Run on connect* empty, for them.**
 
 The hook marks its reports with a random token of the connection, so that the
 local shell or another server cannot pose as this one. The token is not a

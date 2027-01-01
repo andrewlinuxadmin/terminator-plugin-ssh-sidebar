@@ -1,6 +1,5 @@
 """Build the ssh command line from a session."""
 
-import base64
 import os
 import re
 import shlex
@@ -17,21 +16,26 @@ ASKPASS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 # bash the command runs inside that shell (aliases and variables are kept); other
 # shells only inherit what it exports, and the current directory.
 AFTER_SCRIPT = r"""c=%s
-if [ "${SHELL##*/}" = bash ] && f=$(mktemp); then
+if [ "${SHELL##*/}" = bash ] && f=$(mktemp 2>/dev/null); then
     { printf '%%s\n' 'rm -f -- "$BASH_SOURCE"' \
         '[ -r /etc/profile ] && . /etc/profile' \
         'for f in ~/.bash_profile ~/.bash_login ~/.profile ~/.bashrc; do [ -r "$f" ] && { . "$f"; break; }; done'
-      printf '%%s\n' "$c"; } > "$f"
-    exec "$SHELL" --rcfile "$f" -i
+      printf '%%s\n' "$c"; } > "$f" && exec "$SHELL" --rcfile "$f" -i
 fi
 command eval "$c"
 exec "${SHELL:-/bin/sh}" -l
 """
 
 
+# Before the script: without sh the login shell is all there is. The script goes
+# without "exec", which a restricted shell does not let through
+WITHOUT_SH = 'sh -c "exit 0" || exec $SHELL -l; '
+
+
 def after_connecting(line):
     """The remote command that runs line and keeps the session open."""
-    return 'exec sh -c ' + shlex.quote(AFTER_SCRIPT % shlex.quote(line))
+    return WITHOUT_SH + 'sh -c ' + shlex.quote(
+        AFTER_SCRIPT % shlex.quote(line))
 
 
 # The files panel follows the terminal through OSC 7, sent before each prompt as
@@ -81,22 +85,25 @@ fi
 # Like AFTER_SCRIPT, with the hook. sshd shows no "message of the day" when it is
 # given a command, so the script does.
 FOLLOW_SCRIPT = r'''c=%(command)s
-[ -r /etc/motd ] && [ ! -e "$HOME/.hushlogin" ] && cat /etc/motd
-if [ "${SHELL##*/}" = bash ] && f=$(mktemp); then
+[ -r /etc/motd ] && [ ! -e "$HOME/.hushlogin" ] && cat /etc/motd 2>/dev/null
+if [ "${SHELL##*/}" = bash ] && command -v cat >/dev/null 2>&1 \
+        && f=$(mktemp 2>/dev/null); then
     { printf '%%s\n' 'rm -f -- "$BASH_SOURCE"' \
         '[ -r /etc/profile ] && . /etc/profile' \
         'for f in ~/.bash_profile ~/.bash_login ~/.profile ~/.bashrc; do [ -r "$f" ] && { . "$f"; break; }; done'
       cat <<'SSH_SIDEBAR_END'
 %(bash)sSSH_SIDEBAR_END
-      printf '%%s\n' "$c"; } > "$f"
-    exec "$SHELL" --rcfile "$f" -i
+      printf '%%s\n' "$c"; } > "$f" && exec "$SHELL" --rcfile "$f" -i
 fi
 command eval "$c"
-if [ "${SHELL##*/}" = zsh ] && d=$(mktemp -d); then
-    cat > "$d/.zshenv" <<'SSH_SIDEBAR_END'
+if [ "${SHELL##*/}" = zsh ] && d=$(mktemp -d 2>/dev/null); then
+    # An empty or cut .zshenv there would hide the files of the user
+    if cat > "$d/.zshenv" <<'SSH_SIDEBAR_END'
 %(zsh)sSSH_SIDEBAR_END
-    [ -n "${ZDOTDIR+x}" ] && export SSH_SIDEBAR_ZDOTDIR="$ZDOTDIR"
-    export ZDOTDIR="$d"
+    then
+        [ -n "${ZDOTDIR+x}" ] && export SSH_SIDEBAR_ZDOTDIR="$ZDOTDIR"
+        export ZDOTDIR="$d"
+    fi
 fi
 exec "${SHELL:-/bin/sh}" -l
 '''
@@ -113,12 +120,14 @@ def follow_script(line, token):
 def following(line, token):
     """The remote command of follow_script().
 
-    One line with nothing a csh or fish login shell would change. Without base64
-    the server just opens the shell.
+    One line with nothing a csh or fish login shell would change: the script
+    goes as octal escapes, which the printf of sh turns back.
     """
-    script = base64.b64encode(follow_script(line, token).encode()).decode()
-    return ('exec sh -c \'s=$(echo %s | base64 -d) && eval "$s"; '
-            'exec "${SHELL:-/bin/sh}" -l\'' % script)
+    script = ''.join('\\%03o' % byte
+                     for byte in follow_script(line, token).encode())
+    return WITHOUT_SH + (
+        'sh -c \'s=$(printf "%s") && eval "$s"; exec "${SHELL:-/bin/sh}" -l\''
+        % script)
 
 
 def check_options(options):

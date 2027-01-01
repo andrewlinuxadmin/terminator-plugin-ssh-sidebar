@@ -495,6 +495,8 @@
   "ed_replace_toggle": "Ersetzen einblenden",
   "files_chmod_exact": "Genau auf Ordner anwenden",
   "files_chmod_tree_exact": "Ordner erhalten genau diese Rechte und können unzugänglich werden: ohne Ausführen kann niemand sie betreten, auch Sie nicht. Dateien erhalten Ausführen nur, wenn sie schon ausführbar sind. Sonderbits und Links bleiben.",
+  "files_no_commands": "Der Server nimmt keine Befehle an: Ein funktionierendes \"sh\" ist nötig",
+  "files_server_lacks": "Der Server hat den Befehl \"{tool}\" nicht",
   "help_editor": "Der Pfad einer ausführbaren Datei oder ein Befehl wie „code %f“: %f ist die Datei (wird sonst angehängt). Ausführung ohne Shell.",
   "files_edit_failed_editor": "Der Editor endete mit Status {status}. Die Kopie liegt in {path}",
   "files_edit_sending": "Gespeicherte Datei wird gesendet",

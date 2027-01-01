@@ -495,6 +495,8 @@
   "ed_replace_toggle": "Show replace",
   "files_chmod_exact": "Apply to folders exactly",
   "files_chmod_tree_exact": "Folders get exactly these permissions, and may become inaccessible: without execute they cannot be entered, by you or others. Files get execute only if they can already run. Special bits and links are left as they are.",
+  "files_no_commands": "The server takes no commands: a working \"sh\" is needed",
+  "files_server_lacks": "The server does not have the command \"{tool}\"",
   "help_editor": "The path of an executable, or a command such as “code %f”: %f is the file (added at the end if absent). It is run without a shell.",
   "files_edit_failed_editor": "The editor ended with status {status}. The copy is at {path}",
   "files_edit_sending": "Sending the saved file",

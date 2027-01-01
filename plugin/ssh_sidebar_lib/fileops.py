@@ -85,7 +85,7 @@ def _unreadable(ex):
     """Is it about this one file only, so that the others may go on?"""
     if isinstance(ex, sftp.Error):
         return ex.code in (sftp.DENIED, sftp.NO_SUCH_FILE)
-    if isinstance(ex, shellfs.Error):
+    if isinstance(ex, shellfs.Error) and not isinstance(ex, shellfs.Lacking):
         return 'denied' in str(ex).lower()
     return False
 
@@ -559,8 +559,9 @@ def _server_targz(remote, folder, wanted, handle, temporary, job):
         errors = bytes(child.errors).decode('utf-8', 'replace').strip()
     finally:
         child.close()
-    if status == 127:
-        raise shellfs.NoShell('no tar on the server')
+    # Nothing came: a tar or gzip that cannot do it, so compress here
+    if status == 127 or status and not received:
+        raise shellfs.NoShell('no usable tar on the server')
     handle.flush()
     # 1: a file changed while it was read; 2: one could not be read
     if status > 2 or 'not recoverable' in errors or not _whole(temporary, job):

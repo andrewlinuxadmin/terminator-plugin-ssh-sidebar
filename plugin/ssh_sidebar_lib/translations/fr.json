@@ -495,6 +495,8 @@
   "ed_replace_toggle": "Afficher le remplacement",
   "files_chmod_exact": "Appliquer exactement aux dossiers",
   "files_chmod_tree_exact": "Les dossiers reçoivent exactement ces permissions et peuvent devenir inaccessibles : sans exécution, on ne peut plus y entrer, ni vous ni d’autres. Les fichiers ne reçoivent l’exécution que s’ils sont déjà exécutables. Les bits spéciaux et les liens restent tels quels.",
+  "files_no_commands": "Le serveur n’accepte pas de commandes : un \"sh\" fonctionnel est nécessaire",
+  "files_server_lacks": "Le serveur n’a pas la commande \"{tool}\"",
   "help_editor": "Le chemin d’un exécutable, ou une commande comme « code %f » : %f est le fichier (ajouté à la fin s’il manque). Elle est lancée sans shell.",
   "files_edit_failed_editor": "L’éditeur s’est terminé avec le code {status}. La copie est dans {path}",
   "files_edit_sending": "Envoi du fichier enregistré",

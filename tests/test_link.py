@@ -29,7 +29,7 @@ class Command(helpers.TestCase):
         self.assertIn('ControlPath=/run/x/c-1', args)
         self.assertIn('-t', args)
         self.assertEqual(args[-2], 'example.com')
-        self.assertTrue(args[-1].startswith("exec sh -c '"))
+        self.assertTrue(args[-1].startswith(command.WITHOUT_SH + 'sh -c \''))
         self.assertNotIn('\n', args[-1])
 
     def test_a_remote_command_is_kept_as_it_is(self):

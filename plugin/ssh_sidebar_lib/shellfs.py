@@ -6,21 +6,24 @@ login shell (csh, fish) can read it differently, and the server's process list
 shows no names.
 """
 
-import base64
 import math
+import re
 import shlex
 
 from ssh_sidebar_lib import link, names, pipes
 from ssh_sidebar_lib.i18n import tr
 
-# "read" takes one line and leaves the rest of the input to the script
-BOOT = ("exec sh -c 'IFS= read -r x; x=$(printf %s \"$x\" | base64 -d) "
+# "read" takes one line and leaves the rest of the input to the script. The line
+# is made of octal escapes, which the printf of any sh turns back: nothing but
+# the shell itself is needed
+BOOT = ("sh -c 'IFS= read -r x; x=$(printf \"$x\") "
         "&& [ -n \"$x\" ] || exit 97; eval \"$x\"'")
 # What login scripts print before it is not part of the answer
 MARK = b'\x01ssh-sidebar\x01'
 MAX_NOISE = 64 * 1024
 MAX_LISTING = 16 * 1024 * 1024
 EXISTS = 17  # exit status of the scripts: the target is there
+LACKS = 19  # the server does not have a command; its name is on stderr
 
 # mode (hexadecimal), size and time; GNU and BusyBox first, then BSD
 STAT = ('s() { stat $f -c "%f %s %Y" "$1" 2>/dev/null '
@@ -32,11 +35,15 @@ LIST = STAT.replace('%', '%%') + '''cd %s || exit 2
 if find . -maxdepth 0 -printf '' 2>/dev/null; then
     exec find . -mindepth 1 -maxdepth 1 -printf '@%%m %%s %%T@ %%y %%Y\\000%%f\\000'
 fi
+command -v stat >/dev/null 2>&1 || { echo stat >&2; exit 19; }
 f=
 for n in * .[!.]* ..?*; do
     [ -e "$n" ] || [ -L "$n" ] || continue
     d=0; [ -d "$n" ] && d=1
-    m=$(s "./$n") || continue
+    if ! m=$(s "./$n"); then
+        [ -e "./$n" ] || [ -L "./$n" ] || continue
+        echo "stat does not work" >&2; exit 1
+    fi
     printf '%%s %%s\\000%%s\\000' "$m" "$d" "$n"
 done
 '''
@@ -54,6 +61,17 @@ class Missing(Error):
 
 class NoShell(Error):
     """The account cannot run commands."""
+
+    def __init__(self, message=None):
+        super().__init__(message or tr('files_no_commands'))
+
+
+class Lacking(Error):
+    """A command the action needs is not on the server; nothing was done."""
+
+    def __init__(self, tool):
+        super().__init__(tr('files_server_lacks', tool=tool), LACKS)
+        self.tool = tool
 
 
 class Exists(Error):
@@ -87,16 +105,27 @@ def refused(stderr):
     return 'session request failed' in stderr or 'open failed' in stderr
 
 
+def need(*tools):
+    """Script lines that stop, before anything is done, without these."""
+    return ('for c in %s; do command -v $c >/dev/null 2>&1 '
+            '|| { echo $c >&2; exit %d; }; done\n' % (' '.join(tools), LACKS))
+
+
+def encoded(script):
+    """The script as the line that BOOT reads."""
+    data = script.encode('utf-8', 'surrogateescape')
+    return ''.join('\\%03o' % byte for byte in data).encode('ascii')
+
+
 def start(connection, script, cancel=None):
     """The script running on the server, its output past the mark."""
     child = pipes.Pipes(link.exec_command(connection, BOOT), cancel)
     try:
         full = "printf '\\001ssh-sidebar\\001'\n" + script
-        child.send(base64.b64encode(
-            full.encode('utf-8', 'surrogateescape')) + b'\n')
+        child.send(encoded(full) + b'\n')
         while MARK not in child.received:
             if len(child.received) > MAX_NOISE:
-                raise NoShell('the account cannot run commands')
+                raise NoShell()
             child.fill()
         del child.received[:child.received.index(MARK) + len(MARK)]
     except (EOFError, BrokenPipeError):
@@ -107,7 +136,7 @@ def start(connection, script, cancel=None):
         child.close()
         if refused(bytes(child.errors).decode('utf-8', 'replace')):
             raise Refused('the connection takes no more channels') from None
-        raise NoShell('the account cannot run commands') from None
+        raise NoShell() from None
     except BaseException:
         child.close()
         raise
@@ -118,6 +147,8 @@ def _check(child, status):
     if status:
         text = bytes(child.errors).decode('utf-8', 'replace').strip()
         message = text.splitlines()[-1][:200] if text else 'error %d' % status
+        if status == LACKS and re.fullmatch(r'[a-z0-9_]+', message):
+            raise Lacking(message)
         raise (Exists if status == EXISTS else Error)(message, status)
 
 
@@ -213,8 +244,9 @@ class Client:
         return out.split(b'\0')[0].decode('utf-8', 'surrogateescape')
 
     def stat(self, path, follow=True):
-        script = STAT + 'f=%s\n[ -e %s ] || [ -L %s ] || exit 2\ns %s\n' % (
-            '-L' if follow else '', q(path), q(path), q(path))
+        script = need('stat') + STAT + (
+            'f=%s\n[ -e %s ] || [ -L %s ] || exit 2\ns %s\n' % (
+                '-L' if follow else '', q(path), q(path), q(path)))
         try:
             return _entry(self._run(script).split())
         except Error as ex:
@@ -241,25 +273,26 @@ class Client:
         return found
 
     def mkdir(self, path):
-        self._run('mkdir %s\n' % q(path))
+        self._run(need('mkdir') + 'mkdir %s\n' % q(path))
 
     def rmdir(self, path):
-        self._run('rmdir %s\n' % q(path))
+        self._run(need('rmdir') + 'rmdir %s\n' % q(path))
 
     def remove(self, path):
-        self._run('rm -f %s\n' % q(path))
+        self._run(need('rm') + 'rm -f %s\n' % q(path))
 
     def remove_tree(self, path):
         """rm does not follow links."""
-        self._run('rm -rf %s\n' % q(path))
+        self._run(need('rm') + 'rm -rf %s\n' % q(path))
 
     def rename(self, old, new):
-        self._run('if [ -e %(new)s ] || [ -L %(new)s ]; then echo exists >&2; '
+        self._run(need('mv') +
+                  'if [ -e %(new)s ] || [ -L %(new)s ]; then echo exists >&2; '
                   'exit %(code)d; fi\nmv %(old)s %(new)s\n'
                   % {'old': q(old), 'new': q(new), 'code': EXISTS})
 
     def chmod(self, path, mode):
-        self._run('chmod %o %s\n' % (mode, q(path)))
+        self._run(need('chmod') + 'chmod %o %s\n' % (mode, q(path)))
 
     def chmod_tree(self, path, added, files, folders):
         """Symbolic modes, never through a link: "chmod -R" and "find" pass
@@ -269,6 +302,8 @@ class Client:
         goes last, from the bottom up: a folder that can no longer be read or
         entered has nothing left to be done inside.
         """
+        # Asked first: the change is not to stop half way
+        self._run(need('chmod', *(['find'] if files or folders else [])))
         if added:
             self._run('chmod -R %s -- %s\n' % (q(added), q(path)))
         if files:
@@ -291,16 +326,16 @@ class Client:
 
     def chown(self, path, spec, recursive=False):
         """Never through a link: -h, and -P on the way down."""
-        self._run('chown -h %s-- %s %s\n' % (
+        self._run(need('chown') + 'chown -h %s-- %s %s\n' % (
             '-R -P ' if recursive else '', q(spec), q(path)))
 
     def resolve(self, path):
         """The file a link leads to, through every link."""
-        out = self._run('readlink -f %s\n' % q(path))
+        out = self._run(need('readlink') + 'readlink -f %s\n' % q(path))
         return out.decode('utf-8', 'surrogateescape').rstrip('\n')
 
     def readlink(self, path):
-        out = self._run('readlink %s\n' % q(path))
+        out = self._run(need('readlink') + 'readlink %s\n' % q(path))
         return out.decode('utf-8', 'surrogateescape').rstrip('\n')
 
     def scratch(self, folder):
@@ -318,12 +353,14 @@ class Client:
         same file. A copy is kept while it is written, and put back if that
         fails."""
         backup = temporary + '~'
-        script = (
+        # Without cat the redirection alone would empty the file
+        script = need('cat', 'rm') + (
             't=%s n=%s b=%s\n'
             'fail() { echo "$1" >&2; exit 4; }\n'
             '[ -f "$t" ] && [ ! -L "$t" ] && [ -w "$t" ] '
             '|| fail "the file cannot be written"\n'
-            '(umask 077; cp -p "$t" "$b" 2>/dev/null || cp "$t" "$b") '
+            '(umask 077; cp -p "$t" "$b" 2>/dev/null '
+            '|| cp "$t" "$b" 2>/dev/null || cat "$t" > "$b") '
             '|| { rm -f "$b"; fail "no copy could be kept: nothing changed"; }\n'
             'if ! cat "$n" > "$t"; then\n'
             '  cat "$b" > "$t" && rm -f "$b" && fail "not written: the file is '
@@ -336,7 +373,7 @@ class Client:
         try:
             self._run(script)
         except Error as ex:
-            if ex.status == 4:
+            if ex.status in (4, LACKS):  # nothing was written
                 raise
             raise Incomplete(names.shown(backup)) from ex
         except OSError as ex:  # no answer
@@ -345,15 +382,16 @@ class Client:
     def digest(self, path, length):
         """The SHA-256 of the first bytes of the file, or None if the server
         cannot say."""
-        out = self._run('command -v sha256sum >/dev/null || exit 0\n'
+        out = self._run('command -v sha256sum >/dev/null '
+                        '&& command -v head >/dev/null || exit 0\n'
                         '[ -f %s ] || exit 2\nhead -c %d %s | sha256sum\n'
                         % (q(path), length, q(path)))
         words = out.split()
         return words[0].decode('ascii', 'replace') if words else None
 
     def read(self, path, write):
-        self._run('[ -f %s ] || exit 2\nexec cat %s\n' % (q(path), q(path)),
-                  write=write)
+        self._run(need('cat') + '[ -f %s ] || exit 2\nexec cat %s\n'
+                  % (q(path), q(path)), write=write)
 
     def write(self, path, read, mode, new, offset=0):
         """As sftp.Client.write. The size is checked: a lost connection looks
@@ -367,11 +405,14 @@ class Client:
 
         quoted = q(path)
         if new:  # "set -C" does not replace what appeared meanwhile
+            # Without chmod the new file stays private
             script = ('umask 077\n(set -C; : > %s) || exit %d\n'
-                      'cat > %s && chmod %o %s\n'
+                      'cat > %s || exit 1\n'
+                      '! command -v chmod >/dev/null 2>&1 || chmod %o %s\n'
                       % (quoted, EXISTS, quoted, mode, quoted))
         else:
             script = 'cat %s %s\n' % ('>>' if offset else '>', quoted)
-        self._run(script, read=counted)
+        # Before a redirection empties or creates anything
+        self._run(need('cat', 'stat') + script, read=counted)
         if self.stat(path)[1] != sent[0]:
             raise Error('the file is incomplete on the server')

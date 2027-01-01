@@ -495,6 +495,8 @@
   "ed_replace_toggle": "Mostrar substituição",
   "files_chmod_exact": "Aplicar às pastas exatamente",
   "files_chmod_tree_exact": "As pastas recebem exatamente estas permissões e podem ficar inacessíveis: sem execução não se entra nelas, nem o utilizador nem outros. Os ficheiros só ganham execução se já forem executáveis. Bits especiais e links ficam como estão.",
+  "files_no_commands": "O servidor não aceita comandos: é necessário um \"sh\" funcional",
+  "files_server_lacks": "O servidor não tem o comando \"{tool}\"",
   "help_editor": "O caminho de um executável, ou um comando como “code %f”: %f é o ficheiro (acrescentado no fim se faltar). É executado sem shell.",
   "files_edit_failed_editor": "O editor terminou com o estado {status}. A cópia está em {path}",
   "files_edit_sending": "A enviar o ficheiro guardado",

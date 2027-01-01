@@ -207,12 +207,18 @@ class Remote:
         found = self.stat(path, follow=False)
         commands = self._trusted(path, bool(
             found and found.is_dir and not found.is_link))
+        lacking = None
         if commands:
-            commands.chown(path, user + (':' + group if group else ''),
-                           recursive)
-            return []
+            try:
+                commands.chown(path, user + (':' + group if group else ''),
+                               recursive)
+                return []
+            except shellfs.Lacking as ex:
+                if self.method == 'shell':
+                    raise
+                lacking = ex
         if not all(names.number(n) for n in (user, group) if n):
-            raise ValueError('only numbers without a shell')
+            raise lacking or ValueError('only numbers without a shell')
         skipped = []
         self._chown_sftp(path, (user, group), recursive, check, skipped, 0)
         return skipped
@@ -278,7 +284,7 @@ class Remote:
                 return commands if seen else None
         return None
 
-    def _marked(self, commands, folder):
+    def _marked(self, commands, folder, tools=()):
         """Does the shell see what is made in "folder" over SFTP? None if the
         folder takes no new file."""
         marker = names.join(folder, '.ssh-sidebar-' + secrets.token_hex(12))
@@ -287,7 +293,8 @@ class Remote:
         except sftp.Error:
             return None
         try:
-            commands._run('[ -f %s ] || exit 2\n' % shellfs.q(marker))
+            commands._run((shellfs.need(*tools) if tools else '')
+                          + '[ -f %s ] || exit 2\n' % shellfs.q(marker))
             return True
         except shellfs.Error:
             return False
@@ -303,9 +310,12 @@ class Remote:
         commands = self._commands()
         if not commands or self.method == 'shell':
             return commands
-        seen = self._marked(commands, posixpath.dirname(path))
+        # Else the file is written over SFTP
+        tools = ('cat', 'rm')
+        seen = self._marked(commands, posixpath.dirname(path), tools)
         if seen is None:
             try:
+                commands._run(shellfs.need(*tools))
                 there = commands.stat(path)
                 seen = there == self.client.stat(path) \
                     and commands.digest(path, there[1]) \
@@ -326,8 +336,12 @@ class Remote:
         # rm does not follow a link put in place of a folder meanwhile
         commands = None if depth else self._trusted(path, True)
         if commands:
-            commands.remove_tree(path)
-            return
+            try:
+                commands.remove_tree(path)
+                return
+            except shellfs.Lacking:
+                if self.method == 'shell':
+                    raise
         if depth > MAX_DEPTH:
             raise OSError('folders are too deep')
         inside = self.client.listdir(path)

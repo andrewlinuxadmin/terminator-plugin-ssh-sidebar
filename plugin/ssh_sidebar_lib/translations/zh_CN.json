@@ -495,6 +495,8 @@
   "ed_replace_toggle": "显示替换",
   "files_chmod_exact": "对文件夹完全按此应用",
   "files_chmod_tree_exact": "文件夹将完全获得这些权限，可能变得无法访问：没有执行权限，你和其他人都无法进入。文件仅在原本可执行时才获得执行权限。特殊位和链接保持不变。",
+  "files_no_commands": "服务器不接受命令：需要可用的 \"sh\"",
+  "files_server_lacks": "服务器上没有命令 \"{tool}\"",
   "help_editor": "可执行文件的路径，或类似“code %f”的命令：%f 表示文件（缺省时加在末尾）。不经 shell 运行。",
   "files_edit_failed_editor": "编辑器以状态 {status} 退出。副本位于 {path}",
   "files_edit_sending": "正在发送已保存的文件",

@@ -10,7 +10,7 @@ import os
 import re
 import shlex
 
-from ssh_sidebar_lib import risk, store
+from ssh_sidebar_lib import command, risk, store
 
 # -o names that have their own field
 FIELDS = {'port': 'port', 'user': 'user', 'proxyjump': 'jump',
@@ -63,25 +63,40 @@ def _own(option, sockets):
 def _command(words):
     """The command typed by the user, without the scripts of the plugin."""
     line = ' '.join(words)
-    if line.startswith("exec sh -c 's=$(echo "):  # following the folder
-        return '', _followed(line)
-    if line.startswith('exec sh -c '):
+    # How the plugin writes it; 0.7 began with "exec"
+    script = line[len(command.WITHOUT_SH):] \
+        if line.startswith(command.WITHOUT_SH) else line
+    if script.startswith(("sh -c 's=$(printf ", "exec sh -c 's=$(echo ")):
+        return '', _followed(script)  # following the folder
+    if script.startswith(('sh -c ', 'exec sh -c ')):
         try:
-            script = shlex.split(line)[3]
-            first = script.split('\n')[0]
-            if first.startswith('c=') and 'SSH_SIDEBAR' not in line:
-                return '', shlex.split(script[2:])[0]  # "Run on connect"
+            inside = _argument(script)
+            first = inside.split('\n')[0]
+            if first.startswith('c=') and 'SSH_SIDEBAR' not in line \
+                    and 'command eval "$c"' in inside:
+                return '', shlex.split(inside[2:])[0]  # "Run on connect"
         except (ValueError, IndexError):
             pass
     return line, ''
 
 
+def _argument(line):
+    """What "sh -c" is given."""
+    words = shlex.split(line)
+    return words[words.index('-c') + 1]
+
+
 def _followed(line):
     """The "Run on connect" inside the script that follows the folder."""
     try:
-        coded = re.match(r's=\$\(echo ([A-Za-z0-9+/=]+) ',
-                         shlex.split(line)[3]).group(1)
-        script = base64.b64decode(coded, validate=True).decode()
+        inside = _argument(line)
+        octal = re.match(r's=\$\(printf "((?:\\[0-7]{3})+)"\)', inside)
+        if octal:
+            script = bytes(int(code, 8) for code
+                           in octal.group(1)[1:].split('\\')).decode()
+        else:
+            coded = re.match(r's=\$\(echo ([A-Za-z0-9+/=]+) ', inside).group(1)
+            script = base64.b64decode(coded, validate=True).decode()
         if not script.startswith('c=') or '.ssh_sidebar' not in script:
             return ''
         return shlex.split(script[2:])[0]

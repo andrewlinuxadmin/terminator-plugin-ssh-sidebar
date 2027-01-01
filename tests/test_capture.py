@@ -1,5 +1,6 @@
 """A session saved from the ssh that runs in a terminal."""
 
+import base64
 import os
 import unittest
 from unittest import mock
@@ -55,6 +56,15 @@ class CommandLine(helpers.TestCase):
                 ['ssh', 'example.com', command.following(line, 'ab')])
             self.assertEqual((found['after_command'],
                               found['remote_command']), (line, ''))
+
+    def test_a_terminal_connected_by_an_older_version(self):
+        script = base64.b64encode(
+            command.follow_script('tmux', 'ab').encode()).decode()
+        found = capture.from_argv(['ssh', 'example.com', (
+            'exec sh -c \'s=$(echo %s | base64 -d) && eval "$s"; '
+            'exec "${SHELL:-/bin/sh}" -l\'' % script)])
+        self.assertEqual((found['after_command'], found['remote_command']),
+                         ('tmux', ''))
 
     def test_what_the_panel_added_is_left_out(self):
         found = capture.from_argv([

@@ -48,6 +48,9 @@ curl -fsSL https://raw.githubusercontent.com/andrewlinuxadmin/terminator-plugin-
 
 It installs the latest release.
 
+The packages your distribution needs are listed, with a ready command, in the
+[requirements of the quick start](docs/QUICKSTART.md#install-the-packages).
+
 The [script](install.sh) needs `curl`, `tar` and `python3`. It copies the plugin
 to `~/.config/terminator/plugins/` (no root needed). Then restart Terminator and,
 on a first install, enable **SSHSidebar** in *Preferences > Plugins*. Running it
@@ -55,6 +58,8 @@ again updates the plugin and keeps the previous version in
 `~/.config/terminator/ssh_sidebar_backup/`.
 
 To install by hand, copy what is in the `plugin` folder into the plugins folder.
+
+**New here? Read the [quick start](docs/QUICKSTART.md).**
 
 Usage, settings, the import file format and the code layout are described in the
 [plugin documentation](docs/USAGE.md).

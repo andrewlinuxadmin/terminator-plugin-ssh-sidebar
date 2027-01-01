@@ -15,6 +15,13 @@ SSHD = shutil.which('sshd') or '/usr/sbin/sshd'
 SERVERS = ('/usr/libexec/openssh/sftp-server', '/usr/lib/openssh/sftp-server',
            '/usr/lib/ssh/sftp-server')
 SFTP_SERVER = next((p for p in SERVERS if os.path.exists(p)), None)
+# What a server made with "path=True" has; hide() takes some away
+TOOLS = ('sh', 'bash', 'cat', 'stat', 'find', 'mkdir', 'rmdir', 'rm', 'mv',
+         'cp', 'chmod', 'chown', 'readlink', 'mktemp', 'head', 'sha256sum',
+         'tar', 'gzip', 'base64', 'true',
+         # what login scripts of distributions call
+         'id', 'env', 'grep', 'sed', 'tr', 'xargs', 'basename', 'dirname',
+         'uname', 'hostname', 'tty', 'ls')
 AVAILABLE = bool(os.path.exists(SSHD) and SFTP_SERVER
                  and shutil.which('ssh') and shutil.which('ssh-keygen'))
 
@@ -28,7 +35,7 @@ def _free_port():
 class Server:
     """mode: 'sftp', 'noftp' (no subsystem) or 'onlysftp'."""
 
-    def __init__(self, mode='sftp', *lines_too):
+    def __init__(self, mode='sftp', *lines_too, path=False):
         self.temporary = tempfile.TemporaryDirectory(prefix='sshd-')
         self.folder = self.temporary.name
         self.home = os.path.join(self.folder, 'home')
@@ -55,8 +62,14 @@ class Server:
         if mode == 'onlysftp':
             lines.append('ForceCommand ' + server)
         else:  # sshd starts in the real home of the user, whatever HOME says
+            limit = ''
+            if path:  # commands come from a folder of the test only
+                os.mkdir(self._path('bin'))
+                self.restore()
+                limit = 'PATH=%s; export PATH\nSHELL=%s; export SHELL\n' % (
+                    self._path('bin'), self._path('bin/bash'))
             with open(self._path('wrapper'), 'w') as handle:
-                handle.write('cd "$HOME" || exit 1\n'
+                handle.write(limit + 'cd "$HOME" || exit 1\n'
                              '[ -n "$SSH_ORIGINAL_COMMAND" ] && exec '
                              '"${SHELL:-/bin/sh}" -c "$SSH_ORIGINAL_COMMAND"\n'
                              'exec "${SHELL:-/bin/sh}" -l\n')
@@ -69,6 +82,16 @@ class Server:
                 [SSHD, '-D', '-e', '-f', self._path('config')],
                 stdout=log, stderr=log))
         self._wait(self._listening)
+
+    def restore(self):
+        for name in TOOLS:
+            link = self._path('bin/' + name)
+            if not os.path.lexists(link) and shutil.which(name):
+                os.symlink(shutil.which(name), link)
+
+    def hide(self, *names):
+        for name in names:
+            os.remove(self._path('bin/' + name))
 
     def _path(self, name):
         return os.path.join(self.folder, name)
