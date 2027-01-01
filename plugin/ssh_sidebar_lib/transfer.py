@@ -90,7 +90,8 @@ def new_defaults(entries, path, safe=False, private=False):
 def describe_defaults(defaults):
     """One line that shows everything a folder would give."""
     return ', '.join(
-        ['%s: %s' % (tr(key).split(' (')[0], value)
+        ['%s: %s' % (tr(key).split(' (')[0],
+                     tr('sftp_' + value) if key in ('sftp', 'follow') else value)
          for key, value in defaults.items() if key != 'options']
         + ['-o ' + option for option in defaults.get('options', [])])
 
@@ -145,6 +146,8 @@ def parse_item(item):
     session['name'] = session['name'].strip()
     session['folder'] = folders.clean(session['folder'])
     if (session['x11'] not in ('', 'X', 'Y')
+            or session['sftp'] not in store.SFTP
+            or session['follow'] not in store.SFTP
             or not all(isinstance(o, str) and risk.option_name(o)
                        for o in session['options'])
             or store.validate(session) or risk.bad_names(session)):

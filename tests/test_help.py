@@ -30,7 +30,7 @@ class FieldHelp(GtkTestCase):
                           encoding='utf-8') as handle:
                     texts = json.load(handle)
                 form = self.form()
-                self.assertEqual(len(form.widgets), 27)
+                self.assertEqual(len(form.widgets), 29)
                 for key, widget in form.widgets.items():
                     name = 'forget' if key.startswith('forget_') else key
                     self.assertEqual(widget.get_tooltip_text(),

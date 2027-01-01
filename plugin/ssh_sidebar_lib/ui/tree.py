@@ -65,6 +65,31 @@ def rows(sessions, listed, search, recent=()):
     return result
 
 
+def group_of(kind, item, current):
+    """The group a row of rows() belongs to, after a row of "current"."""
+    if kind == 'section':
+        return 'loose' if item == 'all_sessions' else item
+    if kind == 'folder':
+        return 'loose' if item is None else 'folders'
+    return current
+
+
+def _separate(row, before):
+    """A line above the first row of every group but the first one."""
+    starts = before is not None and before.group != row.group
+    if not starts:
+        row.set_header(None)
+    elif row.get_header() is None:
+        line = Gtk.Separator()
+        line.show()
+        row.set_header(line)
+
+
+def separate_groups(listbox):
+    """Rows need a "group" before they are added."""
+    listbox.set_header_func(_separate)
+
+
 def _label(markup, cut=Pango.EllipsizeMode.END):
     label = Gtk.Label(xalign=0)
     label.set_markup(markup)
@@ -79,11 +104,14 @@ def session_row(session, level):
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
     box.set_border_width(4)
     box.set_margin_start(INDENT * level)
-    title = '<b>%s</b>' % GLib.markup_escape_text(session['name'])
+    # Not bold: the headings of the sections stand out
+    title = GLib.markup_escape_text(session['name'])
     if session['color']:
         title = '<span foreground="%s">●</span> %s' % (session['color'],
                                                       title)
-    box.pack_start(_label(title), False, False, 0)
+    name = _label(title)
+    name.get_style_context().add_class('ssh-name')
+    box.pack_start(name, False, False, 0)
     box.pack_start(_label('<small>%s</small>'
                           % GLib.markup_escape_text(address(session)),
                           # host and port are at the end
@@ -131,9 +159,10 @@ def folder_row(name, opened, toggle, heading='no_folder'):
     if name is None:
         row.set_selectable(False)
         row.set_activatable(False)
-        box.pack_start(_label('<small>%s</small>'
-                              % GLib.markup_escape_text(tr(heading))),
-                       True, True, 0)
+        title = _label('<span weight="heavy">%s</span>'
+                       % GLib.markup_escape_text(tr(heading)))
+        title.get_style_context().add_class('ssh-title')
+        box.pack_start(title, True, True, 0)
     else:
         button = icons.button(
             'folder-open' if opened else 'folder', Gtk.IconSize.MENU,
@@ -143,8 +172,10 @@ def folder_row(name, opened, toggle, heading='no_folder'):
         button.set_focus_on_click(False)
         button.connect('clicked', lambda _button: toggle(name))
         box.pack_start(button, False, False, 0)
-        box.pack_start(_label('<b>%s</b>' % GLib.markup_escape_text(
-            folders.leaf(name))), True, True, 0)
+        title = _label('<b>%s</b>' % GLib.markup_escape_text(
+            folders.leaf(name)))
+        title.get_style_context().add_class('ssh-name')
+        box.pack_start(title, True, True, 0)
         row.set_tooltip_text(name)
     row.add(box)
     return row

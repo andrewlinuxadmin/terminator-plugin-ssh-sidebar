@@ -35,7 +35,12 @@ DEFAULTS = {
     'favorite': False,
     'has_password': False,
     'has_passphrase': False,
+    'sftp': '',             # files panel: '' (inherit), 'on' or 'off'
+    'follow': '',           # it follows "cd": the same values
 }
+
+
+SFTP = ('', 'on', 'off')
 
 
 def new_session():
@@ -89,6 +94,8 @@ def _session_from(item):
         return None
     session['folder'] = clean_folder(session['folder'])
     if (session['x11'] not in ('', 'X', 'Y')
+            or session['sftp'] not in SFTP
+            or session['follow'] not in SFTP
             or not all(isinstance(o, str) for o in session['options'])
             or validate(session)):
         return None

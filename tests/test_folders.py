@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 import unittest
 from unittest import mock
 
@@ -167,7 +168,14 @@ class Sidebar(GtkTestCase):
         pump()
 
         def middle(title):
-            area = self.row(title).get_allocation()
+            # A rebuilt list is laid out at the next frame, which a busy
+            # machine delays
+            end = time.monotonic() + 10
+            while True:
+                area = self.row(title).get_allocation()
+                if area.height > 1 or time.monotonic() > end:
+                    break
+                pump(20)
             return area.y + area.height // 2
 
         def drop(session_id, y):

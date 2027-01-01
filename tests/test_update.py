@@ -17,6 +17,9 @@ NEW = {
     'ssh_sidebar_lib/version.py': "VERSION = '9.0.0'\n",
     'ssh_sidebar_lib/ui/panel.py': '',
     'ssh_sidebar_lib/ui/sidebar.py': '',
+    **{name: '' for name in install.REQUIRED if name.startswith(
+        'ssh_sidebar_lib/') and name.endswith('.py')
+       and not name.endswith('version.py')},
     'ssh_sidebar_lib/askpass.py': '',
     'ssh_sidebar_lib/translations/en.json': '{}',
     'ssh_sidebar_lib/ui/icons/logo.svg': '<svg/>',

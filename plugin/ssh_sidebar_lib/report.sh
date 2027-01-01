@@ -34,6 +34,19 @@ system() {
     version_of Terminator terminator --version
     version_of Python python3 --version
     version_of OpenSSH ssh -V
+    printf 'GtkSourceView (editor): '
+    timeout 10 python3 -c '
+import gi
+for version in ("4", "3.0"):
+    try:
+        gi.require_version("GtkSource", version)
+        print(version)
+        break
+    except ValueError:
+        pass
+else:
+    print("not available")
+' 2>/dev/null || echo 'unknown'
     version_of Bash bash --version
     printf 'Gtk and VTE: '
     timeout 10 python3 -c '
@@ -112,6 +125,10 @@ for name in names:
                            ('with jump host', 'jump'), ('with -o options', 'options'),
                            ('with other arguments', 'extra_args')):
             text += ', %d %s' % (sum(bool(i.get(key)) for i in items), label)
+        text += ', %d with files panel off' % sum(
+            i.get('sftp') == 'off' for i in items)
+        text += ', %d following cd' % sum(
+            i.get('follow') == 'on' for i in items)
     elif isinstance(data, list):
         text += ', %d entries' % len(data)
     print(text)
@@ -120,6 +137,13 @@ for name in names:
             if isinstance(data[key], (bool, int)) or key in (
                     'language', 'side', 'shortcut_toggle', 'shortcut_search'):
                 print('    %s = %r' % (key, data[key]))
+            elif key == 'edit_with' and data[key] in ('internal', 'external'):
+                print('    edit_with = %r' % data[key])
+            elif key == 'editor' and data[key]:  # never the path or command
+                print('    external editor: %s' % (
+                    'installed program'
+                    if str(data[key]).startswith('desktop:')
+                    else 'path or command'))
     if name == 'ssh_sidebar_format.json':
         print('    %s' % json.dumps(data)[:200])
 broken = [n for n in os.listdir(folder) if '.broken-' in n] \
@@ -179,7 +203,11 @@ main() {
     command -v python3 >/dev/null || { echo 'python3 is required' >&2; exit 1; }
     local out=${1:-$HOME/ssh-sidebar-report-$(date +%Y%m%d-%H%M%S).txt}
     umask 077
-    : >"$out.tmp" || { echo "cannot write $out" >&2; exit 1; }
+    # Random names beside the report: a fixed one could be a link put there
+    local tmp done_
+    tmp=$(mktemp "$(dirname -- "$out")/.ssh-sidebar-report.XXXXXX") \
+        && done_=$(mktemp "$(dirname -- "$out")/.ssh-sidebar-report.XXXXXX") \
+        || { echo "cannot write $out" >&2; exit 1; }
     {
         echo "SSH sidebar problem report, $(date -u +%Y-%m-%dT%H:%MZ)"
         echo 'Describe here what you did, what you expected and what happened:'
@@ -189,8 +217,10 @@ main() {
         data 2>&1
         # Only these two may carry text written by other programs
         debug_log 2>&1 | redact
-    } >"$out.tmp"
-    sed "s|$HOME|~|g" "$out.tmp" >"$out" && rm -f "$out.tmp"
+    } >"$tmp"
+    sed "s|$HOME|~|g" "$tmp" >"$done_" && mv -f -- "$done_" "$out" \
+        || { echo "cannot write $out" >&2; rm -f "$tmp" "$done_"; exit 1; }
+    rm -f "$tmp"
     echo "Report written to $out"
     echo 'Read it before attaching it to an issue. Nothing was sent.'
 }

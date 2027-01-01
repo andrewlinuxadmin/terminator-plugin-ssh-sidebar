@@ -7,6 +7,8 @@ Everything needed to change the plugin. How to use it is in the
 
 The plugin is Python with Gtk 3, loaded by Terminator 2.x. There is nothing to
 build. It needs what Terminator already needs, plus OpenSSH and libsecret.
+GtkSourceView is optional: the internal editor uses it if installed, and its
+tests also run without it.
 
 ```
 git clone https://github.com/andrewlinuxadmin/terminator-plugin-ssh-sidebar.git
@@ -58,7 +60,18 @@ Gtk or Terminator, which another test checks. What the command line and
 | `ui/dialog.py`, `ui/folder_dialog.py`, `ui/appearance.py` | Session and folder forms |
 | `recent.py`, `trash.py`, `ui/trash_ui.py` | Recent sessions and removed ones |
 | `locking.py` | One writer at a time (sidebar and command line) |
+| `link.py` | The terminal's connection (`ControlMaster`) that the files panel shares |
+| `sftp.py`, `shellfs.py`, `remote.py` | Files of the server: SFTP client, the same with commands, and the one interface over both |
+| `pipes.py` | Talking to `ssh` without blocking, with cancel and timeout |
+| `fileops.py`, `names.py` | Transfers and changes; checking names that come from the server |
+| `private.py` | Folders only this user can use, for sockets and temporary files |
+| `ui/files_panel.py`, `ui/files_jobs.py`, `ui/files_edit.py`, `ui/files_dialogs.py` | The *Files* tab, its transfer queue, remote editing and windows |
+| `ui/notify.py` | Desktop notification of what ended out of sight |
+| `ui/editor.py`, `ui/editor_view.py` | The internal editor, and its text widget (GtkSourceView if installed) |
+| `textfile.py`, `search.py`, `recovery.py` | Encodings, line endings and line operations; find and replace; unsaved text |
 | `risk.py` | What in an imported file would run programs here |
+| `capture.py` | A session from the `ssh` running in a terminal |
+| `progress.py` | Speed and time left of a transfer |
 | `busy.py` | Whether a terminal is running a program |
 | `ui/shortcuts.py` | Keyboard shortcuts |
 | `store.py` | `ssh_servers.json` and validation |
@@ -86,6 +99,32 @@ zoom all go through these, so test them after touching that code.
 
 **Plugin instances.** Terminator reloads plugins for every new terminal: keep
 state in the module or in the windows, never in the plugin instance.
+
+**Files panel.** Whatever comes from the server is hostile until checked: names
+(`names.py`), packet sizes (`sftp.py`), and text shown (`names.shown`, never
+markup). Downloads are written through folder descriptors and never follow a
+link. Remote commands are sent on the input, never on the command line
+(`shellfs.py`). The shell of a connection reports its folder as
+`file://<token>.ssh_sidebar/…`: the `_` makes GLib refuse it, so that
+Terminator does not use a server folder for a local split.
+
+**Security rules of the file code.** Review changes against these:
+
+- Names, paths, sizes and answers of the server are untrusted. Check with
+  `names.safe`/`names.listable` before using a name, and show it with
+  `names.shown`, never as markup (escape it for a notification or a label with
+  markup).
+- Write downloads through folder descriptors, never follow a link, never add
+  execute permission.
+- No `shell=True` and no server text in a command line: remote commands go on
+  the input, quoted.
+- A destructive command (`rm -rf`, `chown -R`, `chmod -R`, writing with
+  commands) only where `Remote._trusted` says the shell sees the folder SFTP
+  shows.
+- Never write into a file without a copy of it unless the user said so.
+- Bound everything the server can make grow (packets, listings, depth, sizes).
+- Temporary files and sockets are private (0700/0600); a server file is never
+  run, and `%f` of an editor command is only a whole argument.
 
 **Reload.** *Reload SSH sidebar* drops the `ssh_sidebar_lib` modules, imports
 them again and rebuilds the sidebars. A new module must not leave timers,
@@ -229,6 +268,11 @@ Wayland. Headless X11 uses Xvfb, or else the Xwayland of mutter.
 - Do not replace the window you are testing with a canned answer: patch only
   `run()` of the dialog, so that its code runs.
 - Never use the real keyring or configuration: mock `vault` and the folder.
+- The files of the server are tested against an unprivileged `sshd` on
+  `127.0.0.1` with throwaway keys (`tests/sshd.py`), skipped without `sshd` and
+  `sftp-server`. Its account is yours: tests use only folders they make.
+- `tests/hostile_sftp.py` is a server that lies, for the SFTP client.
+- Before a change is done, run `./test.sh` and `./test.sh --x11`.
 - Integration scenarios are steps in `integration_driver.py`, a plugin loaded
   by a real Terminator, checked in `test_integration.py`.
 

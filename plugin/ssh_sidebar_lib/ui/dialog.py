@@ -5,10 +5,12 @@ import shlex
 
 from gi.repository import Gdk, GLib, Gtk
 
+from terminatorlib.util import get_config_dir
+
 from ssh_sidebar_lib import log
 from ssh_sidebar_lib import command, destination
 from ssh_sidebar_lib.ui import appearance, background
-from ssh_sidebar_lib import folders, risk, store, vault
+from ssh_sidebar_lib import folders, risk, settings, store, vault
 from ssh_sidebar_lib.i18n import tr
 
 
@@ -227,6 +229,11 @@ class SessionDialog:
             combo.connect('changed', self._update_preview)
             self._row(grid, tr(key), combo)
             self._note(grid, key)
+        for key in ('sftp', 'follow'):
+            combo = appearance.sftp_combo(self.session[key])
+            self.widgets[key] = combo
+            combo.connect('changed', self._update_preview)
+            self._row(grid, tr(key), combo)
         self._check(grid, 'favorite', tr('favorite'))
         self._check(grid, 'agent', tr('agent'))
         self._check(grid, 'compress', tr('compress'))
@@ -288,7 +295,7 @@ class SessionDialog:
                     'local_forwards',
                     'remote_forwards', 'dynamic_forwards', 'extra_args'):
             session[key] = self._text(key).strip()
-        for key in ('profile', 'color'):
+        for key in ('profile', 'color', 'sftp', 'follow'):
             session[key] = self.widgets[key].get_active_id() or ''
         for key in ('agent', 'compress', 'verbose', 'favorite'):
             session[key] = self.widgets[key].get_active()
@@ -337,6 +344,15 @@ class SessionDialog:
                 text = tr('from_folder', value=shown)
             else:
                 text = tr(none)
+            self.widgets[key].get_model()[0][0] = text
+        preferences = settings.load(get_config_dir())
+        for key in ('sftp', 'follow'):
+            value = given.get(key)
+            if value:
+                text = tr('from_folder', value=tr('sftp_' + value[0]))
+            else:
+                text = tr('sftp_general', value=tr(
+                    'sftp_on' if preferences[key] else 'sftp_off'))
             self.widgets[key].get_model()[0][0] = text
         own = folders.claimed(session)
         used = []

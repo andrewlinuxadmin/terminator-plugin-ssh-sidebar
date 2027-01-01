@@ -45,6 +45,9 @@ class TestCase(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.folder = temporary.name
+        # Whatever is made in or cleaned from /tmp stays in the test's folder
+        self.addCleanup(setattr, tempfile, 'tempdir', tempfile.tempdir)
+        tempfile.tempdir = self.folder
         self.addCleanup(i18n.use, i18n.preference())
         i18n.use('en')
 

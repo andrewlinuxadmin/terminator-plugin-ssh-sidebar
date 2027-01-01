@@ -144,19 +144,39 @@ class Report(TestCase):
         self.assertEqual(glob.glob(out + '.*'), [])
         return text
 
+    def test_a_link_left_at_a_temporary_name_is_not_written_through(self):
+        victim = os.path.join(self.folder, 'victim')
+        with open(victim, 'w') as handle:
+            handle.write('mine')
+        os.symlink(victim, os.path.join(self.folder, 'report.txt.tmp'))
+        os.symlink(victim, os.path.join(self.folder, 'report.txt'))
+        out = os.path.join(self.folder, 'report.txt')
+        subprocess.run(['bash', REPORT, out], capture_output=True,
+                       check=True, timeout=120,
+                       env=dict(os.environ, HOME=self.folder,
+                                XDG_CONFIG_HOME=self.folder))
+        with open(victim) as handle:
+            self.assertEqual(handle.read(), 'mine')
+        self.assertFalse(os.path.islink(out))
+        self.assertEqual(glob.glob(os.path.join(self.folder, '.ssh-*')), [])
+
     def test_counts_the_sessions_without_telling_them(self):
         config = os.path.join(self.folder, 'terminator')
         os.mkdir(config)
         store.save(os.path.join(config, 'ssh_servers.json'), [self.session(
             name='zorglub-box', host='zorglub.example.com',
             user='zorgluser')])
-        settings.save(config, debug=True)
+        settings.save(config, debug=True, edit_with='external',
+                      editor='/opt/zorgedit --wait')
         with open(log.path(config), 'w', encoding='utf-8') as handle:
             handle.write('something about zorgluser@zorglub.example.com, '
                          'zorglub-box and 192.0.2.77 in %s\n' % self.folder)
         text = self.run_report()
         self.assertIn('1 sessions', text)
         self.assertIn('debug = True', text)
+        self.assertIn('GtkSourceView (editor): ', text)
+        self.assertIn("edit_with = 'external'", text)
+        self.assertIn('external editor: path or command', text)
         self.assertIn('something about <hidden>', text)
         self.assertIn('Python files:', text)
         for secret in ('zorg', '192.0.2.77', self.folder):

@@ -25,6 +25,16 @@ DEFAULTS = {
     'trash_days': 30,        # how long they are kept, when purging
     'side': 'left',          # of the window: 'left' or 'right'
     'width': 220,            # of the sidebar, in pixels; follows the dragging
+    'sftp': True,            # files panel, unless a session or folder says
+    'follow': False,         # it follows "cd": changes what is run on the server
+    # command or "desktop:<id>" for the server's files; '' is the system's
+    'editor': '',
+    'edit_with': 'internal',  # or 'external'
+    'edit_wrap': False,      # of the internal editor, and the next ones
+    'edit_tab': 4,           # width of a tab
+    'edit_spaces': True,     # indent with spaces, in files with no indent yet
+    'edit_whitespace': False,
+    'edit_trim': False,      # remove trailing spaces on save
     'shortcut_toggle': '<Control><Shift>b',  # show or hide; '' is none
     'shortcut_search': '<Control><Shift>h',  # show it and type a search
 }
@@ -47,6 +57,10 @@ def load(config_dir):
         values['recent_count'] = DEFAULTS['recent_count']
     if not 1 <= values['trash_days'] <= MAX_DAYS:
         values['trash_days'] = DEFAULTS['trash_days']
+    if values['edit_with'] not in ('internal', 'external'):
+        values['edit_with'] = DEFAULTS['edit_with']
+    if values['edit_tab'] not in (2, 4, 8):
+        values['edit_tab'] = DEFAULTS['edit_tab']
     if values['side'] not in ('left', 'right'):
         values['side'] = DEFAULTS['side']
     if not MIN_WIDTH <= values['width'] <= MAX_WIDTH:

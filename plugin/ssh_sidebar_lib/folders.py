@@ -13,7 +13,10 @@ from ssh_sidebar_lib import files, risk, store
 from ssh_sidebar_lib.i18n import tr
 
 # Fields a folder can give to the sessions that leave them empty
-DEFAULT_FIELDS = ('user', 'port', 'identity', 'jump', 'profile', 'color')
+# Written beside "defaults" in the file (see _listed)
+OUTSIDE = ('sftp', 'follow')
+DEFAULT_FIELDS = ('user', 'port', 'identity', 'jump', 'profile', 'color',
+                  'sftp', 'follow')
 # What a field and a -o option both set, so that the nearest one counts
 FIELD_KEYS = {'user': 'user', 'port': 'port', 'jump': 'proxy'}
 # Options that add up instead of replacing each other
@@ -65,6 +68,7 @@ def _defaults(value):
              for k, v in value.items()}
     found = {k: v for k, v in value.items()
              if k in DEFAULT_FIELDS and isinstance(v, str) and v
+             and not (k in OUTSIDE and v not in store.SFTP)
              and not (k == 'jump' and risk.BAD_JUMP.search(v))}
     options = value.get('options')
     if isinstance(options, list):
@@ -129,10 +133,14 @@ def _listed(data_file):
     for item in data if isinstance(data, list) else []:
         name = item.get('name') if isinstance(item, dict) else None
         if isinstance(name, str) and clean(name):
+            defaults = _defaults(item.get('defaults'))
+            # Written beside "defaults": releases up to 0.6.0 would take an
+            # unknown default for a damaged file and stop using all of them
+            defaults.update(_defaults({k: item.get(k) for k in OUTSIDE}))
             found.setdefault(key(name), {
                 'name': clean(name),
                 'collapsed': item.get('collapsed') is True,
-                'defaults': _defaults(item.get('defaults'))})
+                'defaults': defaults})
     return found
 
 
@@ -157,10 +165,19 @@ def _write(data_file, found):
         raise ValueError(tr('folders_damaged', file=os.path.basename(path)))
     if _lossy(path):
         files.keep_copy(path)
-    data = [f if f.get('defaults') else
-            {'name': f['name'], 'collapsed': f['collapsed']}
-            for f in found.values()]
+    data = [_stored(f) for f in found.values()]
     store.write(path_for(data_file), data)
+
+
+def _stored(folder):
+    """The folder as it is written to the file."""
+    entry = {'name': folder['name'], 'collapsed': folder['collapsed']}
+    defaults = dict(folder.get('defaults') or {})
+    outside = {k: defaults.pop(k) for k in OUTSIDE if k in defaults}
+    if defaults:
+        entry['defaults'] = defaults
+    entry.update(outside)
+    return entry
 
 
 def _lossy(path):

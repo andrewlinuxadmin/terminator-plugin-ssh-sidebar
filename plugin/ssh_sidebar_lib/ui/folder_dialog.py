@@ -33,12 +33,14 @@ class FolderDialog:
         self.widgets['profile'] = appearance.profile_combo(
             values.get('profile', ''))
         self.widgets['color'] = appearance.color_combo(values.get('color', ''))
+        for key in ('sftp', 'follow'):
+            self.widgets[key] = appearance.sftp_combo(values.get(key, ''))
         view = Gtk.TextView(monospace=True, accepts_tab=False)
         view.get_buffer().set_text('\n'.join(values.get('options', [])))
         view.set_tooltip_text(tr('help_options'))
         self.widgets['options'] = view
         labels = dict(ENTRIES, profile='profile', color='color',
-                      options='options')
+                      sftp='sftp', follow='follow', options='options')
         given = given or {}
         self.notes = {}
         row = 0
@@ -80,12 +82,14 @@ class FolderDialog:
         value, folder = given[key]
         if key == 'color':
             value = appearance.color_name(value)
+        elif key in ('sftp', 'follow'):
+            value = tr('sftp_' + value)
         return [tr('inherited', value=value, folder=folder)]
 
     def read(self):
         values = {key: self.widgets[key].get_text().strip()
                   for key, _label in ENTRIES}
-        for key in ('profile', 'color'):
+        for key in ('profile', 'color', 'sftp', 'follow'):
             values[key] = self.widgets[key].get_active_id() or ''
         buffer = self.widgets['options'].get_buffer()
         text = buffer.get_text(*buffer.get_bounds(), False)

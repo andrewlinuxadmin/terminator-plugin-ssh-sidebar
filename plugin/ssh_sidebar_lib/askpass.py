@@ -9,13 +9,14 @@ terminal.
 
 import getpass
 import os
-import stat
 import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from ssh_sidebar_lib import command, folders, i18n, log, store  # noqa: E402
+from ssh_sidebar_lib import command, folders, i18n, log, private  # noqa: E402
+from ssh_sidebar_lib import link as links  # noqa: E402
+from ssh_sidebar_lib import store  # noqa: E402
 from ssh_sidebar_lib.i18n import tr  # noqa: E402
 
 
@@ -58,13 +59,7 @@ def first_attempt(kind):
     parent = os.getppid()
     with open('/proc/%d/stat' % parent) as handle:
         started = handle.read().rsplit(')', 1)[1].split()[19]
-    folder = os.path.join(os.environ.get('XDG_RUNTIME_DIR', '/tmp'),
-                          'ssh-sidebar-%d' % os.getuid())
-    os.makedirs(folder, mode=0o700, exist_ok=True)
-    found = os.lstat(folder)  # without XDG_RUNTIME_DIR others can write there
-    if (not stat.S_ISDIR(found.st_mode) or found.st_uid != os.getuid()
-            or found.st_mode & 0o077):
-        raise OSError('unsafe folder: ' + folder)
+    folder = private.runtime()
     marker = os.path.join(folder, '%d-%s-%s' % (parent, started, kind))
     try:
         os.close(os.open(marker, os.O_CREAT | os.O_EXCL, 0o600))
@@ -129,21 +124,43 @@ def ask_on_terminal(prompt):
     return getpass.getpass(prompt)
 
 
-def launch(argv):
-    """askpass.py [--file FILE] --ssh ID ssh ... | --run ID: start ssh.
+def _safe_link(link, session, config_dir):
+    """The link, adapted to the configuration, if the folder of its socket can be used, else None: ssh would
+    not connect at all with a ControlPath in a folder that is gone."""
+    control = link['control']
+    if links.adapt(link, session, config_dir) is None:
+        return None
+    if link['mux']:
+        try:
+            private.folder(os.path.dirname(control))
+        except OSError as ex:
+            sys.stderr.write(tr('askpass_error', error=ex) + '\n')
+            return None
+    return link
 
-    With --run the ssh arguments come from the saved session.
+
+def launch(argv):
+    """askpass.py [--file FILE] [--link SOCKET TOKEN] --ssh ID ssh ...|--run ID
+
+    Starts ssh. With --run its arguments come from the saved session, and --link
+    says where the files panel finds this connection.
     """
     data_file = command.default_data_file()
     if argv[0] == '--file':
         data_file, argv = argv[1], argv[2:]
+    link = None
+    if argv[0] == '--link':
+        link = {'control': argv[1], 'token': argv[2]}
+        argv = argv[3:]
     action, session_id, args = argv[0], argv[1], argv[2:]
     use_askpass = True
     if action == '--run':
         session = store.find(store.load(data_file), session_id)
         if not session:
             sys.exit(tr('askpass_error', error=tr('session_gone')))
-        args = command.build_args(folders.effective(data_file, session))
+        found = folders.effective(data_file, session)
+        args = command.build_args(found, link and _safe_link(
+            link, found, os.path.dirname(data_file)))
         use_askpass = session['has_password'] or session['has_passphrase']
     if use_askpass:
         os.environ.update(SSH_ASKPASS=command.ASKPASS,
@@ -157,7 +174,8 @@ def launch(argv):
 
 
 def main():
-    if sys.argv[1:2] in (['--file'], ['--ssh'], ['--run']):
+    if sys.argv[1:2] in (['--file'], ['--link'],
+                          ['--ssh'], ['--run']):
         launch(sys.argv[1:])
     prompt = sys.argv[1] if len(sys.argv) > 1 else ''
     value = None

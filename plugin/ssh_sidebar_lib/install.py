@@ -35,6 +35,11 @@ LIB = 'ssh_sidebar_lib'
 SOURCE = 'plugin'  # the folder of the repository that is installed
 REQUIRED = (MAIN, LIB + '/__init__.py', LIB + '/version.py',
             LIB + '/ui/panel.py', LIB + '/ui/sidebar.py',
+            *(LIB + '/' + name + '.py' for name in (
+                'capture', 'fileops', 'link', 'names', 'pipes', 'private',
+                'progress', 'remote', 'sftp', 'shellfs', 'ui/files_dialogs',
+                'ui/files_edit', 'ui/files_jobs', 'ui/files_panel', 'ui/editor',
+                'ui/editor_view', 'textfile', 'search', 'recovery')),
             LIB + '/translations/en.json',
             LIB + '/ui/icons/logo.svg')
 EXECUTABLE = (LIB + '/askpass.py', LIB + '/ssh-sidebar-cli.py',

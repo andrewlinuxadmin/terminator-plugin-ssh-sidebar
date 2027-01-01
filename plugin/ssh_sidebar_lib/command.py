@@ -1,5 +1,6 @@
 """Build the ssh command line from a session."""
 
+import base64
 import os
 import re
 import shlex
@@ -31,6 +32,93 @@ exec "${SHELL:-/bin/sh}" -l
 def after_connecting(line):
     """The remote command that runs line and keeps the session open."""
     return 'exec sh -c ' + shlex.quote(AFTER_SCRIPT % shlex.quote(line))
+
+
+# The files panel follows the terminal through OSC 7, sent before each prompt as
+# file://<token>.ssh_sidebar/<folder>. The "_" makes it no valid host name, so
+# Terminator does not take the server's folder for a local one when it splits the
+# terminal: it falls back to the folder of the local shell.
+FOLLOW_HOST = '.ssh_sidebar'
+
+CWD_FUNCTION = r'''__ssh_sidebar_cwd() {
+    local LC_ALL=C s=$PWD e= c n i
+    for (( i = 0; i < ${#s}; i++ )); do
+        c=${s:$i:1}
+        case $c in
+            [a-zA-Z0-9/._~-]) ;;
+            *) printf -v n '%%d' "'$c"; printf -v c '%%%%%%02X' $(( n & 255 )) ;;
+        esac
+        e=$e$c
+    done
+    printf '\033]7;file://%(host)s%%s\007' "$e"
+}
+'''
+
+# The shell of a followed connection is not a login shell, where "logout" fails
+BASH_HOOK = r'''logout() {
+    [ -r ~/.bash_logout ] && . ~/.bash_logout
+    builtin exit "$@"
+}
+if [[ $(declare -p PROMPT_COMMAND 2>/dev/null) == 'declare -a'* ]]; then
+    PROMPT_COMMAND+=(__ssh_sidebar_cwd)
+else
+    PROMPT_COMMAND=${PROMPT_COMMAND:+$PROMPT_COMMAND$'\n'}__ssh_sidebar_cwd
+fi
+'''
+
+# Read by zsh from a temporary ZDOTDIR; it removes itself and gives ZDOTDIR back,
+# so that the other files of the user are read as usual
+ZSH_ENV = r'''rm -f -- "$ZDOTDIR/.zshenv"; rmdir -- "$ZDOTDIR" 2>/dev/null
+if (( ${+SSH_SIDEBAR_ZDOTDIR} )); then
+    export ZDOTDIR=$SSH_SIDEBAR_ZDOTDIR; unset SSH_SIDEBAR_ZDOTDIR
+else
+    unset ZDOTDIR
+fi
+[[ -r ${ZDOTDIR:-$HOME}/.zshenv ]] && source "${ZDOTDIR:-$HOME}/.zshenv"
+%(function)sautoload -Uz add-zsh-hook && add-zsh-hook precmd __ssh_sidebar_cwd
+'''
+
+# Like AFTER_SCRIPT, with the hook. sshd shows no "message of the day" when it is
+# given a command, so the script does.
+FOLLOW_SCRIPT = r'''c=%(command)s
+[ -r /etc/motd ] && [ ! -e "$HOME/.hushlogin" ] && cat /etc/motd
+if [ "${SHELL##*/}" = bash ] && f=$(mktemp); then
+    { printf '%%s\n' 'rm -f -- "$BASH_SOURCE"' \
+        '[ -r /etc/profile ] && . /etc/profile' \
+        'for f in ~/.bash_profile ~/.bash_login ~/.profile ~/.bashrc; do [ -r "$f" ] && { . "$f"; break; }; done'
+      cat <<'SSH_SIDEBAR_END'
+%(bash)sSSH_SIDEBAR_END
+      printf '%%s\n' "$c"; } > "$f"
+    exec "$SHELL" --rcfile "$f" -i
+fi
+command eval "$c"
+if [ "${SHELL##*/}" = zsh ] && d=$(mktemp -d); then
+    cat > "$d/.zshenv" <<'SSH_SIDEBAR_END'
+%(zsh)sSSH_SIDEBAR_END
+    [ -n "${ZDOTDIR+x}" ] && export SSH_SIDEBAR_ZDOTDIR="$ZDOTDIR"
+    export ZDOTDIR="$d"
+fi
+exec "${SHELL:-/bin/sh}" -l
+'''
+
+
+def follow_script(line, token):
+    """The sh script of a connection that the files panel can follow."""
+    function = CWD_FUNCTION % {'host': token + FOLLOW_HOST}
+    return FOLLOW_SCRIPT % {
+        'command': shlex.quote(line), 'bash': function + BASH_HOOK,
+        'zsh': ZSH_ENV % {'function': function}}
+
+
+def following(line, token):
+    """The remote command of follow_script().
+
+    One line with nothing a csh or fish login shell would change. Without base64
+    the server just opens the shell.
+    """
+    script = base64.b64encode(follow_script(line, token).encode()).decode()
+    return ('exec sh -c \'s=$(echo %s | base64 -d) && eval "$s"; '
+            'exec "${SHELL:-/bin/sh}" -l\'' % script)
 
 
 def check_options(options):
@@ -74,8 +162,32 @@ def check_extra(text):
     return tr('v_extra_word', word=words[0]) if words else None
 
 
-def build_args(session):
+def mux_args(link, extra_args=''):
+    """Lets the files panel open channels in this same connection.
+
+    With a ControlPath of the user's own (mux False) only that same path is
+    repeated, so that the panel can tell this ssh: how it is shared is theirs.
+    """
+    path = ['-o', 'ControlPath=' + link['control'].replace('%', '%%')]
+    if not link.get('mux', True):
+        return path
+    # With -M given too, "ControlMaster=yes" would make ssh ask for each channel
+    master = [] if any(flag == 'M' for flag, _v in risk.parse(extra_args)) \
+        else ['-o', 'ControlMaster=yes']
+    return master + path + ['-o', 'ControlPersist=no']
+
+
+def can_follow(session):
+    return not session['remote_command']
+
+
+def build_args(session, link=None):
+    """link: {'control': socket path, 'token': ...} for the files panel, with
+    what link.adapt() found: 'follow' and 'mux'."""
     args = ['ssh']
+    if link:  # first: ssh keeps the first value it gets
+        args += mux_args(link, session['extra_args'])
+    follow = bool(link) and link.get('follow', False) and can_follow(session)
     if session['port']:
         args += ['-p', session['port']]
     if session['identity']:
@@ -102,13 +214,15 @@ def build_args(session):
     if problem:
         raise ValueError(problem)
     args += shlex.split(session['extra_args'])
-    if session['remote_command'] or session['after_command']:
+    if session['remote_command'] or session['after_command'] or follow:
         args.append('-t')   # commands such as top and tmux need a terminal
     destination = session['host']
     if session['user']:
         destination = session['user'] + '@' + destination
     args += ['--', destination]
-    if session['after_command']:
+    if follow:
+        args.append(following(session['after_command'], link['token']))
+    elif session['after_command']:
         args.append(after_connecting(session['after_command']))
     elif session['remote_command']:
         args.append(session['remote_command'])
@@ -131,21 +245,26 @@ def default_data_file():
                         'ssh_servers.json')
 
 
-def shell_line(session, data_file):
+def shell_line(session, data_file, link=None):
     """The line to be typed in the shell. It never contains the password.
 
     With a saved password, ssh is started through askpass.py, which prepares the
     environment so that ssh asks it for the password.
     """
-    args = build_args(session)
+    args = build_args(session, link)
     prefix = [ASKPASS]
     if data_file != default_data_file():
         prefix += ['--file', data_file]
+    launcher = prefix
+    if link:
+        launcher = prefix + ['--link', link['control'], link['token']]
     # fish and csh quote these differently: the launcher runs ssh without them
-    if session['after_command'] or any(
+    # With a link too: the launcher recreates the folder of the socket if the
+    # line is run again from the shell's history after a reboot
+    if session['after_command'] or link or any(
             c in arg for arg in args for c in "'\\!"):
-        # (and the script of after_command is long)
-        args = prefix + ['--run', session['id']]
+        # (and the scripts of after_command and of following are long)
+        args = launcher + ['--run', session['id']]
     elif session['has_password'] or session['has_passphrase']:
         args = prefix + ['--ssh', session['id']] + args
     return ' '.join(shlex.quote(arg) for arg in args)

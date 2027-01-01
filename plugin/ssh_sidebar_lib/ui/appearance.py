@@ -1,6 +1,6 @@
 """How a session looks: its color in the list and its Terminator profile."""
 
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk, Pango
 
 from terminatorlib.config import Config
 
@@ -24,9 +24,26 @@ def profile_combo(current):
     return combo
 
 
+def sftp_combo(current):
+    """The first entry says what inheriting gives; the caller may change it."""
+    combo = Gtk.ComboBoxText(hexpand=True)
+    for value, key in (('', 'sftp_inherit'), ('on', 'sftp_on'),
+                       ('off', 'sftp_off')):
+        combo.append(value, tr(key))
+    combo.set_active_id(current)
+    return combo
+
+
 def color_name(value):
     """The name of a color of the list, else the value itself."""
     return next((tr(key) for color, key in COLORS if color == value), value)
+
+
+def dot(color):
+    """The mark of a color, as markup; '' without one that can be drawn."""
+    if not color or not Pango.Color().parse(color):
+        return ''
+    return '<span foreground="%s">●</span> ' % GLib.markup_escape_text(color)
 
 
 def color_combo(current):

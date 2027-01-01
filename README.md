@@ -2,7 +2,13 @@
 
 A [Terminator](https://github.com/gnome-terminator/terminator) plugin that adds a
 sidebar to the main window to register and open SSH sessions. Passwords are kept
-in the system keyring through libsecret.
+in the system keyring through libsecret. A second tab of the sidebar shows the
+files of the server of the terminal, over the same connection: download, upload,
+move, delete, permissions, owner, tar.gz and editing, in an internal editor or in
+yours, with resumable uploads, progress with the time left, a desktop
+notification when an external editor's upload ends out of sight and, if you turn
+it on, following `cd`. The `ssh` running in a terminal can also be
+saved as a session.
 
 ## Screenshots
 
@@ -19,6 +25,14 @@ marks:
 The menu of a session:
 
 ![Ways to connect in the context menu](docs/screenshots/context-menu.png)
+
+The *Files* tab, with the files of the server of the terminal:
+
+![The files of the server, with the menu of a file](docs/screenshots/files-panel.png)
+
+Editing a file of the server in the internal editor, with find and replace:
+
+![The internal editor with a file of the server](docs/screenshots/editor.png)
 
 | Session form | Plugin preferences |
 |---|---|

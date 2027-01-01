@@ -346,6 +346,41 @@ def scenario_startup():
     return [note('start')]
 
 
+def files_panel():
+    return window()._ssh_files
+
+
+def show_files():
+    window()._ssh_stack.set_visible_child_name('files')
+
+
+def remember(name):
+    return lambda: report.__setitem__(name, files_panel().folder)
+
+
+def follow():
+    files_panel().follow_button.set_active(True)
+
+
+def type_cd():
+    terminals()[-1].vte.feed_child(
+        ("cd '%s'\n" % os.environ['DRIVER_FOLDER']).encode())
+
+
+def split_the_connection():
+    terminals()[-1].get_parent().split_axis(terminals()[-1], True)
+
+
+def local_folder_of_the_split():
+    report['split_folder'] = terminals()[-1].get_cwd()
+
+
+def scenario_follow():
+    return [*connect('tab'), None, show_files, None, None, remember('start'),
+            follow, type_cd, None, None, remember('followed'),
+            split_the_connection, None, local_folder_of_the_split]
+
+
 def finish():
     report.pop('old_panel', None)
     import terminatorlib

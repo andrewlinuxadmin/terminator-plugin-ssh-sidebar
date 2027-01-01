@@ -90,7 +90,10 @@ class PreferencesPageTest(GtkTestCase):
                         lambda *change: self.chosen.append(change),
                         lambda: dict(settings.DEFAULTS,
                                      open_on_start=open_on_start))
-        return self.paned.get_child2()
+        shown = self.paned.get_child2()
+        if isinstance(shown, Gtk.ScrolledWindow):  # around our page
+            return shown.get_child().get_child()
+        return shown
 
     def test_our_plugin_shows_the_language_choice(self):
         page = self.show('SSHSidebar')
@@ -99,6 +102,16 @@ class PreferencesPageTest(GtkTestCase):
                          len(i18n.available()) + 1)
         page.language.set_active_id('it')
         self.assertEqual(self.chosen, [('language', 'it')])
+
+    def test_a_tall_page_scrolls_and_has_sections(self):
+        page = self.show('SSHSidebar')
+        scrolled = self.paned.get_child2()
+        self.assertIsInstance(scrolled, Gtk.ScrolledWindow)
+        self.assertLess(scrolled.get_preferred_height()[0], 300)
+        self.assertGreater(page.get_preferred_height()[0], 300)
+        for title in ('Appearance', 'Sessions', 'Files and editor',
+                      'Advanced'):
+            self.assertIn(title, texts(page))
 
     def test_startup_checkbox(self):
         page = self.show('SSHSidebar', open_on_start=False)

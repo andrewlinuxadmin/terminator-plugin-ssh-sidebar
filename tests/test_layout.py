@@ -97,7 +97,10 @@ class Side(SidebarCase):
         self.assertEqual(paned.get_position(), 250)
         self.patch(sidebar, 'SAVE_WIDTH_AFTER', 50)
         paned.set_position(330)
-        pump(300)
+        for _ in range(50):  # a loaded machine takes longer than the delay
+            pump(100)
+            if settings.load(self.folder)['width'] == 330:
+                break
         self.assertEqual(settings.load(self.folder)['width'], 330)
 
     def test_changing_side_keeps_it_hidden(self):

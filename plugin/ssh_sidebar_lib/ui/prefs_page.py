@@ -8,19 +8,109 @@ to put our own content there when SSHSidebar is selected.
 import os
 import shlex
 
-from gi.repository import GLib, Gtk, Pango
+from gi.repository import Gio, GLib, Gtk, Pango
 
 from terminatorlib.prefseditor import PrefsEditor
 from terminatorlib.util import err
 
 from ssh_sidebar_lib import i18n, settings
 from ssh_sidebar_lib import install as installer
-from ssh_sidebar_lib.ui import shortcuts
+from ssh_sidebar_lib.ui import files_edit, shortcuts
 from ssh_sidebar_lib.i18n import tr
 from ssh_sidebar_lib.version import VERSION
 
 PLUGIN = 'SSHSidebar'
 _originals = {}
+
+
+class EditorChoice(Gtk.Box):
+    """The external editor: the system's, an installed program or a path.
+
+    It only ever comes from here: never from an imported file or a server.
+    """
+
+    OTHER = 'other'
+
+    def __init__(self, value, changed):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.changed = changed
+        store = Gtk.ListStore(str, str, Gio.Icon)
+        store.append(['', tr('editor_system'), None])
+        installed = files_edit.installed_editors()
+        for found, name, icon in installed:
+            store.append([found, name, icon])
+        chosen = value.startswith(files_edit.DESKTOP)
+        if chosen and value not in [found for found, _n, _i in installed]:
+            store.append([value, value[len(files_edit.DESKTOP):], None])
+        store.append([self.OTHER, tr('editor_other'), None])
+        self.combo = Gtk.ComboBox(model=store, id_column=0)
+        icon = Gtk.CellRendererPixbuf()
+        self.combo.pack_start(icon, False)
+        self.combo.add_attribute(icon, 'gicon', 2)
+        text = Gtk.CellRendererText(ellipsize=Pango.EllipsizeMode.END,
+                                    width_chars=24, xpad=4)
+        self.combo.pack_start(text, True)
+        self.combo.add_attribute(text, 'text', 1)
+
+        row = Gtk.Box(spacing=10)
+        label = Gtk.Label(label=tr('editor_setting'))
+        label.set_mnemonic_widget(self.combo)
+        row.pack_start(label, False, False, 0)
+        row.pack_start(self.combo, True, True, 0)
+        self.pack_start(row, False, False, 0)
+
+        self.command = Gtk.Box(spacing=6, no_show_all=True)
+        self.entry = Gtk.Entry(text='' if chosen else value, width_chars=20,
+                               placeholder_text=tr('editor_hint'))
+        self.entry.set_direction(Gtk.TextDirection.LTR)
+        self.entry.set_tooltip_text(tr('help_editor'))
+        self.browse = Gtk.Button(label=tr('browse'))
+        self.browse.connect('clicked', lambda _button: self._browse())
+        self.command.pack_start(self.entry, True, True, 0)
+        self.command.pack_start(self.browse, False, False, 0)
+        self.entry.show()
+        self.browse.show()
+        self.pack_start(self.command, False, False, 0)
+        self.problem = Gtk.Label(xalign=0, no_show_all=True,
+                                 max_width_chars=40)
+        self.problem.set_line_wrap(True)
+        self.problem.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        self.pack_start(self.problem, False, False, 0)
+
+        self.combo.set_active_id(
+            value if chosen or not value else self.OTHER)
+        self._show()
+        self.combo.connect('changed', lambda _combo: self._changed())
+        self.entry.connect('changed', lambda _entry: self._changed())
+
+    def value(self):
+        active = self.combo.get_active_id()
+        if active == self.OTHER:
+            return self.entry.get_text().strip()
+        return active or ''
+
+    def _show(self):
+        self.command.set_visible(self.combo.get_active_id() == self.OTHER)
+        problem = files_edit.problem_of(self.value())
+        self.problem.set_text(problem)
+        self.problem.set_visible(bool(problem))
+
+    def _changed(self):
+        self._show()
+        self.changed(self.value())
+
+    def _browse(self):
+        window = self.get_toplevel()
+        chooser = Gtk.FileChooserNative(
+            title=tr('editor_setting'),
+            transient_for=window if isinstance(window, Gtk.Window) else None,
+            action=Gtk.FileChooserAction.OPEN)
+        chooser.set_current_folder('/usr/bin')
+        path = (chooser.get_filename()
+                if chooser.run() == Gtk.ResponseType.ACCEPT else None)
+        chooser.destroy()
+        if path:
+            self.entry.set_text(shlex.quote(path))
 
 
 def report_command():
@@ -50,25 +140,16 @@ def build(values, on_change):
     note.set_line_wrap(True)
     page.pack_start(note, False, False, 0)
 
+    def section(key):
+        title = Gtk.Label(xalign=0)
+        title.set_markup('<b>%s</b>' % GLib.markup_escape_text(tr(key)))
+        page.pack_start(title, False, False, 0)
+
+    section('prefs_appearance')
     row = Gtk.Box(spacing=10)
     row.pack_start(Gtk.Label(label=tr('language')), False, False, 0)
     row.pack_start(combo, True, True, 0)
     page.pack_start(row, False, False, 0)
-    startup = Gtk.CheckButton(label=tr('open_on_start'),
-                              active=values['open_on_start'])
-    startup.connect('toggled', lambda check: on_change(
-        'open_on_start', check.get_active()))
-    page.pack_start(startup, False, False, 0)
-
-    row = Gtk.Box(spacing=10)
-    row.pack_start(Gtk.Label(label=tr('refresh_interval')), False, False, 0)
-    interval = Gtk.SpinButton.new_with_range(0, settings.MAX_INTERVAL, 1)
-    interval.set_value(values['refresh_interval'])
-    interval.connect('value-changed', lambda spin: on_change(
-        'refresh_interval', spin.get_value_as_int()))
-    row.pack_start(interval, False, False, 0)
-    page.pack_start(row, False, False, 0)
-
     row = Gtk.Box(spacing=10)
     row.pack_start(Gtk.Label(label=tr('font_size')), False, False, 0)
     font = Gtk.SpinButton.new_with_range(0, settings.MAX_FONT, 1)
@@ -85,6 +166,49 @@ def build(values, on_change):
 
     font.connect('value-changed', font_changed)
     row.pack_start(font, False, False, 0)
+    page.pack_start(row, False, False, 0)
+
+    def labelled(label, widget):
+        line = Gtk.Box(spacing=10)
+        line.pack_start(Gtk.Label(label=tr(label)), False, False, 0)
+        line.pack_start(widget, False, False, 0)
+        page.pack_start(line, False, False, 0)
+        return widget
+
+    side = Gtk.ComboBoxText()
+    side.append('left', tr('side_left'))
+    side.append('right', tr('side_right'))
+    side.set_active_id(values['side'])
+    side.connect('changed', lambda box: on_change('side', box.get_active_id()))
+    labelled('side', side)
+    current = {key: values[key]
+               for key in ('shortcut_toggle', 'shortcut_search')}
+
+    def shortcut(key):
+        def changed(text):
+            current[key] = text
+            on_change(key, text)
+
+        others = [lambda other=other: current[other]
+                  for other in current if other != key]
+        return labelled(key, shortcuts.field(values[key], changed, others))
+
+    keys = {key: shortcut(key) for key in current}
+
+    section('prefs_sessions')
+    startup = Gtk.CheckButton(label=tr('open_on_start'),
+                              active=values['open_on_start'])
+    startup.connect('toggled', lambda check: on_change(
+        'open_on_start', check.get_active()))
+    page.pack_start(startup, False, False, 0)
+
+    row = Gtk.Box(spacing=10)
+    row.pack_start(Gtk.Label(label=tr('refresh_interval')), False, False, 0)
+    interval = Gtk.SpinButton.new_with_range(0, settings.MAX_INTERVAL, 1)
+    interval.set_value(values['refresh_interval'])
+    interval.connect('value-changed', lambda spin: on_change(
+        'refresh_interval', spin.get_value_as_int()))
+    row.pack_start(interval, False, False, 0)
     page.pack_start(row, False, False, 0)
 
     single = Gtk.CheckButton(label=tr('single_folder'),
@@ -121,33 +245,35 @@ def build(values, on_change):
     trash_purge, trash_days = switched_number(
         'trash_purge', 'trash_days', 'trash_purge', 'days', settings.MAX_DAYS)
 
-    def labelled(label, widget):
-        line = Gtk.Box(spacing=10)
-        line.pack_start(Gtk.Label(label=tr(label)), False, False, 0)
-        line.pack_start(widget, False, False, 0)
-        page.pack_start(line, False, False, 0)
-        return widget
+    section('prefs_files')
+    files = Gtk.CheckButton(label=tr('sftp_setting'), active=values['sftp'])
+    files.set_tooltip_text(tr('help_sftp'))
+    files.connect('toggled', lambda check: on_change(
+        'sftp', check.get_active()))
+    page.pack_start(files, False, False, 0)
+    follow = Gtk.CheckButton(label=tr('follow_setting'),
+                             active=values['follow'])
+    follow.set_tooltip_text(tr('help_follow'))
+    follow.connect('toggled', lambda check: on_change(
+        'follow', check.get_active()))
+    page.pack_start(follow, False, False, 0)
 
-    side = Gtk.ComboBoxText()
-    side.append('left', tr('side_left'))
-    side.append('right', tr('side_right'))
-    side.set_active_id(values['side'])
-    side.connect('changed', lambda box: on_change('side', box.get_active_id()))
-    labelled('side', side)
-    current = {key: values[key]
-               for key in ('shortcut_toggle', 'shortcut_search')}
+    row = Gtk.Box(spacing=10)
+    row.pack_start(Gtk.Label(label=tr('ed_setting')), False, False, 0)
+    edit_with = Gtk.ComboBoxText()
+    for value in ('internal', 'external'):
+        edit_with.append(value, tr('ed_choice_' + value))
+    edit_with.set_active_id(values['edit_with'])
+    edit_with.connect('changed', lambda combo: on_change(
+        'edit_with', combo.get_active_id()))
+    row.pack_start(edit_with, False, False, 0)
+    page.pack_start(row, False, False, 0)
 
-    def shortcut(key):
-        def changed(text):
-            current[key] = text
-            on_change(key, text)
+    external = EditorChoice(values['editor'],
+                            lambda value: on_change('editor', value))
+    page.pack_start(external, False, False, 0)
 
-        others = [lambda other=other: current[other]
-                  for other in current if other != key]
-        return labelled(key, shortcuts.field(values[key], changed, others))
-
-    keys = {key: shortcut(key) for key in current}
-
+    section('prefs_advanced')
     updates = Gtk.CheckButton(label=tr('check_updates'),
                               active=values['check_updates'])
     updates.connect('toggled', lambda check: on_change(
@@ -176,6 +302,11 @@ def build(values, on_change):
     page.font_size = font
     page.single_folder = single
     page.side = side
+    page.sftp = files
+    page.follow = follow
+    page.editor = external.entry
+    page.editor_choice = external
+    page.edit_with = edit_with
     page.shortcut_toggle = keys['shortcut_toggle']
     page.shortcut_search = keys['shortcut_search']
     page.show_recent, page.recent_count = show_recent, recent_count
@@ -217,7 +348,12 @@ def show(editor, plugin_name, enabled, on_change, read):
             GLib.idle_add(lambda: show(
                 editor, plugin_name, enabled, on_change, read))
 
-    _replace_content(editor, build(read(), changed))
+    # Taller than a small screen: it scrolls
+    page = Gtk.ScrolledWindow()
+    page.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    page.add(build(read(), changed))
+    page.show_all()
+    _replace_content(editor, page)
 
 
 def open_preferences(terminal):

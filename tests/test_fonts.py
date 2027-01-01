@@ -1,5 +1,6 @@
 """Font size of the sidebar."""
 
+import time
 import unittest
 
 import helpers
@@ -23,10 +24,16 @@ class Setting(helpers.TestCase):
 
 @helpers.needs_display
 class Applied(GtkTestCase):
-    def heights(self, size):
+    def heights(self, size, settled=None):
+        """Heights after applying a size. Gtk restyles when the window draws
+        its next frame, which a busy machine delays: wait for "settled"."""
         fonts.apply(self.screen, size)
-        pump(100)
-        return [w.get_preferred_height()[1] for w in self.sized]
+        end = time.monotonic() + 10
+        while True:
+            pump(20)
+            found = [w.get_preferred_height()[1] for w in self.sized]
+            if not settled or settled(found) or time.monotonic() > end:
+                return found
 
     def test_texts_grow_and_return_to_the_system_size(self):
         window = self.window()
@@ -45,13 +52,15 @@ class Applied(GtkTestCase):
         both.add(outside)
         window.add(both)
         window.show_all()
+        pump(200)
         normal = self.heights(0)
         other = outside.get_preferred_height()[1]
-        large = self.heights(28)
+        large = self.heights(28, lambda found: all(
+            b > a for a, b in zip(normal, found)))
         self.assertTrue(all(b > a for a, b in zip(normal, large)))
         self.assertLess(large[1], large[0])  # <small> stays smaller
         self.assertEqual(outside.get_preferred_height()[1], other)
-        self.assertEqual(self.heights(0), normal)
+        self.assertEqual(self.heights(0, normal.__eq__), normal)
 
     def test_the_provider_is_reused(self):
         screen = Gdk.Screen.get_default()

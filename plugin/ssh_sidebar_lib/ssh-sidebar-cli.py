@@ -22,6 +22,7 @@ from ssh_sidebar_lib.version import VERSION
 TEXT_FIELDS = ('name', 'folder', 'port', 'user', 'identity', 'jump',
                'keepalive', 'remote_command', 'after_command', 'description',
                'extra_args', 'profile', 'color')
+SFTP_CHOICES = ('on', 'off', 'inherit')
 LIST_FIELDS = ('local_forwards', 'remote_forwards', 'dynamic_forwards')
 
 
@@ -65,6 +66,12 @@ def _session_options(command, editing):
                          help='Terminator profile of its tabs and splits')
     command.add_argument('--color', metavar='#RRGGBB',
                          help='mark beside the name in the sidebar')
+    command.add_argument('--sftp', choices=SFTP_CHOICES,
+                         help='files panel of the sidebar (inherit: as the '
+                              'folder or the preferences say)')
+    command.add_argument('--follow', choices=SFTP_CHOICES,
+                         help='the files panel follows "cd" (changes what is '
+                              'run on the server)')
     command.add_argument('--favorite', action='store_true',
                          help='list it under Favorites')
     if editing:
@@ -218,6 +225,10 @@ def parser():
     defaults.add_argument('--profile', metavar='NAME',
                           help='Terminator profile')
     defaults.add_argument('--color', metavar='#RRGGBB', help='mark in the list')
+    defaults.add_argument('--sftp', choices=SFTP_CHOICES,
+                          help='files panel of its sessions')
+    defaults.add_argument('--follow', choices=SFTP_CHOICES,
+                          help='the files panel follows "cd" in its sessions')
     defaults.add_argument('-o', dest='options', action='append',
                           metavar='Key=value',
                           help='ssh option (may be repeated; replaces them '
@@ -363,6 +374,10 @@ def read_secrets(args):
     return secrets
 
 
+def _sftp(choice):
+    return '' if choice == 'inherit' else choice
+
+
 def apply_options(session, args, path):
     """Put into the session the fields given on the command line."""
     given = vars(args)
@@ -372,6 +387,9 @@ def apply_options(session, args, path):
     for key in ('x11', 'agent', 'compress', 'verbose', 'favorite'):
         if key in given:
             session[key] = given[key]
+    for key in ('sftp', 'follow'):
+        if key in given:
+            session[key] = _sftp(given[key])
     if 'folder' in given and session['folder']:  # as it is already written
         session['folder'] = folders.clean(session['folder'])
         session['folder'] = (folders.find(path, session['folder'])
@@ -693,6 +711,9 @@ def folder_defaults(args, path, name):
     given = vars(args)
     changes = {key: given[key].strip() for key in folders.DEFAULT_FIELDS
                if key in given}
+    for key in ('sftp', 'follow'):
+        if key in changes:
+            changes[key] = _sftp(changes[key])
     if 'options' in given:
         changes['options'] = [o.strip() for o in given['options']
                               if o.strip()]

@@ -8,9 +8,9 @@ from gi.repository import Gtk
 
 from terminatorlib.terminator import Terminator
 
-from ssh_sidebar_lib import risk, store, transfer
+from ssh_sidebar_lib import busy, capture, link, names, risk, store, transfer
 from ssh_sidebar_lib.ui import (
-    about, menus, prefs_page, sshconfig_ui, trash_ui, update_ui)
+    about, connect, menus, prefs_page, sshconfig_ui, trash_ui, update_ui)
 from ssh_sidebar_lib import vault
 from ssh_sidebar_lib.ui.dialog import show_error
 from ssh_sidebar_lib.i18n import tr
@@ -24,6 +24,9 @@ REMOVE, KEEP = 5, 6
 def build_menu(window, reload, uninstall):
     """The gear menu; reload() re-reads the plugin, uninstall() removes it."""
     return menus.build((
+        (tr('menu_capture'), 'terminal',
+         lambda: save_from_terminal(window)),
+        None,
         (tr('menu_import'), 'import',
          lambda: import_sessions(window)),
         (tr('menu_ssh_config'), 'import',
@@ -43,6 +46,50 @@ def build_menu(window, reload, uninstall):
         None,
         (tr('menu_about'), 'about', lambda: about.show(window)),  # always last
     ))
+
+
+def save_from_terminal(window):
+    """A new session from the ssh running in the focused terminal. Nothing is
+    saved before the form is."""
+    try:
+        sockets = link.socket_folder()
+    except OSError:
+        sockets = None
+    terminal = connect.current_terminal(window)
+    session = capture.from_argv(busy.command_line(terminal), sockets,
+                                busy.folder(terminal))
+    if session is None:
+        show_error(window, tr('capture_title'), tr('capture_none'))
+        return
+    session = _confirm_captured(window, session)
+    if session is not None:
+        window._ssh_panel.new_session(session)
+
+
+def _confirm_captured(window, session):
+    """Show what would run programs, run on the server or reach this computer,
+    as for an imported file. The session to edit, or None to give up."""
+    commands = [session[key] for key in ('remote_command', 'after_command')
+                if session[key]]
+    found = [(key, listed) for key, listed in (
+        ('capture_runs_here', risk.found(session)),
+        ('capture_reaches', risk.exposed(session)),
+        ('capture_runs_there', commands)) if listed]
+    if not found:
+        return session
+    detail = '\n\n'.join('\n'.join([tr(key)] + [
+        names.shown(line) for line in listed]) for key, listed in found)
+    answer = _message(
+        window, tr('capture_check'), detail,
+        ((tr('cancel'), Gtk.ResponseType.CANCEL),
+         (tr('capture_with'), KEEP), (tr('capture_without'), REMOVE)),
+        safe=REMOVE)
+    if answer == KEEP:
+        return session
+    if answer != REMOVE:
+        return None
+    return dict(risk.removed(risk.unexposed(session)), remote_command='',
+                after_command='')
 
 
 def preferences(window):

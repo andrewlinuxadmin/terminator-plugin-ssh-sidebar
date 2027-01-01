@@ -11,6 +11,8 @@ in the same task, and say so in the answer. Copying the plugin to
 | `open-sidebar.png` | Terminal's context menu with the entry that opens the sidebar |
 | `sidebar.png` | Sidebar with folders beside a terminal |
 | `context-menu.png` | Menu of a session |
+| `files-panel.png` | *Files* tab, with the menu of a file |
+| `editor.png` | Internal editor with a file of the server |
 | `session-form.png` | Editing a session |
 | `preferences.png` | Plugin page in Terminator's preferences |
 

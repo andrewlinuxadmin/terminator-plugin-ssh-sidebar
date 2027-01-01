@@ -12,6 +12,7 @@ port.
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -19,6 +20,7 @@ import tempfile
 import unittest
 
 import helpers
+import sshd
 from ssh_sidebar_lib import store
 
 # with_terminator.py points to a downloaded release
@@ -41,7 +43,7 @@ CONFIG = """[global_config]
 """
 
 
-def run_scenario(name, preferences=None):
+def run_scenario(name, preferences=None, fields=None, variables=None):
     """Start Terminator, run a scenario of the driver and return its report."""
     with tempfile.TemporaryDirectory() as home:
         config = os.path.join(home, 'config', 'terminator')
@@ -60,6 +62,7 @@ def run_scenario(name, preferences=None):
         session.update(
             name='closed port', host='127.0.0.1', port='1', user='nobody',
             extra_args='-F /dev/null')
+        session.update(fields or {})
         store.save(os.path.join(config, 'ssh_servers.json'), [session])
         # Tests never ask GitHub for new releases
         preferences = dict({'check_updates': False}, **(preferences or {}))
@@ -72,7 +75,7 @@ def run_scenario(name, preferences=None):
             XDG_CONFIG_HOME=os.path.join(home, 'config'),
             LANG='C.UTF-8', LANGUAGE='', LC_ALL='C.UTF-8',
             PYTHONDONTWRITEBYTECODE='1',
-            DRIVER_RESULT=result, DRIVER_SCENARIO=name)
+            DRIVER_RESULT=result, DRIVER_SCENARIO=name, **(variables or {}))
         command = [sys.executable, CHOSEN] if CHOSEN else [TERMINATOR]
         done = subprocess.run(
             [*command, '--no-dbus'], env=environment, cwd=home,
@@ -181,6 +184,24 @@ class TerminatorTest(unittest.TestCase):
         report = run_scenario('preferences')
         self.assertEqual(report['preferences'],
                          {'selected': 'SSHSidebar', 'our_options': True})
+
+    @unittest.skipUnless(sshd.AVAILABLE, 'needs sshd and sftp-server')
+    def test_the_files_panel_follows_cd(self):
+        server = sshd.Server()
+        self.addCleanup(server.close)
+        there = os.path.join(server.home, 'sp é')
+        os.mkdir(there)
+        options = server.options()
+        report = run_scenario('follow', fields={
+            'host': '127.0.0.1', 'port': str(server.port), 'user': '',
+            'follow': 'on',
+            'extra_args': shlex.join(options[:-2])},
+            variables={'DRIVER_FOLDER': there})
+        self.assertNotEqual(report['start'], there)
+        self.assertTrue(report['start'])
+        self.assertEqual(report['followed'], there)
+        # A split of a connection starts in a folder of this computer
+        self.assertNotEqual(report['split_folder'], there)
 
     def test_startup_setting(self):
         for preference, visible in ((True, True), (False, False)):

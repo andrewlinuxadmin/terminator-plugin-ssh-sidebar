@@ -7,7 +7,7 @@ from unittest import mock
 import helpers
 from helpers import GtkTestCase, pump, texts, walk
 
-from ssh_sidebar_lib import store
+from ssh_sidebar_lib import settings, store
 from ssh_sidebar_lib.ui import connect as connecting
 
 if helpers.has_display():
@@ -56,6 +56,8 @@ class ConnectTest(GtkTestCase):
         super().setUp()
         self.patch(connecting, 'data_file',
                    return_value=os.path.join(self.folder, 's.json'))
+        # the lines with the files panel are tested in test_files_panel
+        settings.save(self.folder, sftp=False)
         self.old = FakeTerminal()
         self.new = FakeTerminal()
         self.terminator = self.patch(connecting, 'Terminator').return_value
@@ -151,6 +153,7 @@ class PanelCase(GtkTestCase):
         self.data = os.path.join(self.folder, 'ssh_servers.json')
         self.patch(panel, 'data_file', return_value=self.data)
         self.patch(connecting, 'data_file', return_value=self.data)
+        settings.save(self.folder, sftp=False)
         self.terminator = self.patch(panel, 'Terminator').return_value
         self.patch(connecting, 'Terminator', return_value=self.terminator)
         self.win = self.window()

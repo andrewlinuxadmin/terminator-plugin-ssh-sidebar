@@ -26,6 +26,24 @@ def _runs_a_script(pid):
     return False
 
 
+def command_line(terminal):
+    """The arguments of what runs in the foreground; None if not known."""
+    try:
+        group = os.tcgetpgrp(terminal.vte.get_pty().get_fd())
+        return _read(group, 'cmdline').split('\0')[:-1]
+    except (OSError, AttributeError, TypeError, ValueError):
+        return None
+
+
+def folder(terminal):
+    """Where what runs in the foreground is; None if not known."""
+    try:
+        group = os.tcgetpgrp(terminal.vte.get_pty().get_fd())
+        return os.readlink('/proc/%d/cwd' % group)
+    except (OSError, AttributeError, TypeError, ValueError):
+        return None
+
+
 def program(terminal):
     """What is running in the foreground, or None if a shell is waiting.
 

@@ -30,10 +30,11 @@ from ssh_sidebar_lib import recent, settings
 from ssh_sidebar_lib.ui import shortcuts
 from ssh_sidebar_lib import log, trash, uninstall
 from ssh_sidebar_lib.version import VERSION
-from ssh_sidebar_lib.ui import transfer_ui, update_ui
+from ssh_sidebar_lib.ui import files_jobs, transfer_ui, update_ui
 from ssh_sidebar_lib.ui.dialog import show_error
 from ssh_sidebar_lib.i18n import tr
 from ssh_sidebar_lib.ui.panel import SessionPanel, data_file, refresh_all
+from ssh_sidebar_lib.ui.files_panel import FilesPanel
 from ssh_sidebar_lib.ui.watcher import FileWatcher, signature
 
 SAVE_WIDTH_AFTER = 600  # ms without dragging
@@ -58,6 +59,23 @@ CSS = b"""
 .ssh-sidebar {
     background-color: @theme_bg_color;
     padding: 6px;
+}
+/* relative, so that the font size preference still applies */
+.ssh-sidebar label.ssh-name {
+    font-size: 90%;
+}
+.ssh-sidebar label.ssh-title {
+    padding-top: 4px;
+    padding-bottom: 2px;
+}
+.ssh-tabs button {
+    min-width: 0;
+    padding-left: 6px;
+    padding-right: 6px;
+}
+.ssh-tools button {
+    min-width: 16px;
+    padding: 3px;
 }
 paned.ssh-paned > separator {
     background-color: @theme_bg_color;
@@ -105,7 +123,17 @@ def _build_sidebar(window):
 
     panel = SessionPanel(window)
     window._ssh_panel = panel
-    box.pack_start(panel, True, True, 0)
+    files = FilesPanel(window)
+    window._ssh_files = files
+    stack = window._ssh_stack = Gtk.Stack()
+    stack.add_titled(panel, 'sessions', tr('tab_sessions'))
+    stack.add_titled(files, 'files', tr('tab_files'))
+    # Gtk's own switcher: signal handlers in Python on the stack crash PyGObject
+    # when a window that was never destroyed is collected at exit
+    switcher = Gtk.StackSwitcher(stack=stack, halign=Gtk.Align.CENTER)
+    switcher.get_style_context().add_class('ssh-tabs')
+    box.pack_start(switcher, False, False, 0)
+    box.pack_start(stack, True, True, 0)
 
     box.show_all()
     # Keeps a show_all() on the window from reopening a hidden sidebar
@@ -211,6 +239,7 @@ def _on_key(window, event):
         return True
     if shortcuts.matches(event, values['shortcut_search']):
         box.set_visible(True)
+        window._ssh_stack.set_visible_child_name('sessions')
         window._ssh_panel.search.grab_focus()
         return True
     return False
@@ -316,6 +345,8 @@ def _save_setting(key, value):
         refresh_all()
     elif key == 'side':
         GLib.idle_add(_move_sidebars)
+    elif key in ('sftp', 'follow', 'editor', 'edit_with'):
+        pass  # read when connecting
     elif key == 'font_size':
         fonts.apply(Gdk.Screen.get_default(), value)
 
@@ -421,7 +452,7 @@ def _detach(window):
         window.disconnect(window._ssh_keys)
         window._ssh_keys = None
     window._ssh_paned = None
-    window._ssh_panel = None
+    window._ssh_panel = window._ssh_files = window._ssh_stack = None
     if child:
         _original['add_gtk'](window, child)
         if focus:
@@ -500,6 +531,12 @@ def _detach_if_disabled():
         _stop_watching()
         for window in Terminator().windows:
             _detach(window)
+        if _pending():  # nothing is stopped, which has to be known
+            dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.WARNING,
+                                       text=tr('disabled_pending'))
+            dialog.add_button(tr('close'), Gtk.ResponseType.CLOSE)
+            dialog.connect('response', lambda d, _response: d.destroy())
+            dialog.show()
     return False
 
 
@@ -511,12 +548,22 @@ def _unpatch_window():
         _original.clear()
 
 
+def _pending():
+    """Transfers and edited files of any window that are not done."""
+    found = []
+    for window in Terminator().windows:
+        found += [text for text in files_jobs.pending(window)
+                  if text not in found]
+    return found
+
+
 def _confirm_uninstall(window):
     dialog = Gtk.MessageDialog(transient_for=window, modal=True,
                                message_type=Gtk.MessageType.WARNING,
                                text=tr('uninstall_question'))
-    dialog.format_secondary_text(
-        tr('uninstall_detail', folder=install.plugins_folder()))
+    details = [tr('uninstall_detail', folder=install.plugins_folder())]
+    details += _pending()
+    dialog.format_secondary_text('\n\n'.join(details))
     dialog.add_buttons(tr('cancel'), Gtk.ResponseType.CANCEL,
                        tr('uninstall_confirm'), Gtk.ResponseType.OK)
     dialog.set_default_response(Gtk.ResponseType.CANCEL)

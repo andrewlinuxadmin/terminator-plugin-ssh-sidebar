@@ -10,7 +10,7 @@ from terminatorlib.terminator import Terminator
 from terminatorlib.util import err, get_config_dir
 
 from ssh_sidebar_lib import log
-from ssh_sidebar_lib import busy, command, folders, recent
+from ssh_sidebar_lib import busy, command, folders, link, recent
 from ssh_sidebar_lib.ui.dialog import show_error
 from ssh_sidebar_lib.i18n import tr
 
@@ -31,6 +31,30 @@ def _record(session):
     recent.add(data_file(), session['id'])
     if on_connected:
         on_connected()
+
+
+KEPT_LINKS = 5  # of each terminal: an inner connection may end first
+
+
+def _prepare(session):
+    """(what to note on the terminal, the line to type) for a connection."""
+    noted = link.for_session(session, os.path.dirname(data_file()))
+    channel = noted if noted and not noted.get('off') else None
+    return noted, command.shell_line(session, data_file(), channel) + '\n'
+
+
+def links_of(terminal):
+    """What was noted about its connections, the newest last."""
+    found = getattr(terminal, '_ssh_links', None)
+    return list(found) if isinstance(found, list) else []
+
+
+def _note(terminal, noted):
+    """Where the files panel finds the connections of this terminal."""
+    links = links_of(terminal)
+    if noted:
+        links.append(noted)
+    terminal._ssh_links = links[-KEPT_LINKS:]
 
 
 def _runs_own_command(terminal):
@@ -160,7 +184,7 @@ def connect_group(window, session, name):
     if not confirm_unreliable(window, [session]):
         return
     effective = folders.effective(data_file(), session)
-    line = CLEAR + command.shell_line(effective, data_file()) + '\n'
+    command.shell_line(effective, data_file())  # ValueError before any typing
     terminals = groups().get(name, [])
     running = {t: busy.program(t) for t in terminals}
     programs = sorted({p for p in running.values() if p})
@@ -175,13 +199,16 @@ def connect_group(window, session, name):
             return
     _log_connect('group', effective, terminals=len(terminals))
     # feed_child reaches only its own terminal, whatever is being broadcast
-    for terminal in terminals:
-        terminal.vte.feed_child(line.encode())
+    for terminal in terminals:  # each one has its own connection
+        noted, line = _prepare(effective)
+        if not running[terminal]:
+            _note(terminal, noted)
+        terminal.vte.feed_child((CLEAR + line).encode())
     if terminals:
         _record(session)
 
 
-def connect(window, session, mode, confirmed=False):
+def connect(window, session, mode, confirmed=False, terminal=None):
     """mode: 'tab', 'right' (side by side), 'below' or 'here'.
 
     Returns the terminal that was opened, if one was.
@@ -190,8 +217,8 @@ def connect(window, session, mode, confirmed=False):
         return
     saved = session
     session = folders.effective(data_file(), session)
-    line = command.shell_line(session, data_file()) + '\n'
-    terminal = current_terminal(window)
+    noted, line = _prepare(session)
+    terminal = terminal or current_terminal(window)
     _log_connect(mode, session, busy=bool(busy.program(terminal)))
     if mode == 'here':
         program = busy.program(terminal)
@@ -200,9 +227,12 @@ def connect(window, session, mode, confirmed=False):
                 window, tr('busy_here', program=program),
                 ((tr('busy_send_anyway'), ALL), (tr('menu_tab'), NEW_TAB)))
             if answer == NEW_TAB:
-                connect(window, saved, 'tab', confirmed=True)
+                connect(window, saved, 'tab', confirmed=True,
+                        terminal=terminal)
             if answer != ALL:
                 return
+        else:  # typed into a program, it is not a connection of this terminal
+            _note(terminal, noted)
         terminal.vte.feed_child((CLEAR + line).encode())
         terminal.grab_focus()
         _record(saved)
@@ -220,6 +250,7 @@ def connect(window, session, mode, confirmed=False):
     if mode == 'tab':
         _name_tab(window, session['name'])
     _dress(created[0], session, terminal)
+    _note(created[0], noted)
     _type_when_ready(created[0], line)
     created[0].grab_focus()
     _record(saved)
@@ -250,8 +281,9 @@ def connect_many(window, sessions):
             return
         saved = session
         session = folders.effective(data_file(), session)
-        line = command.shell_line(session, data_file()) + '\n'
+        noted, line = _prepare(session)
         _dress(created[0], session, target)
+        _note(created[0], noted)
         _type_when_ready(created[0], line)
         _record(saved)
         queue += [(target, not below), (created[0], not below)]

@@ -80,6 +80,19 @@ class Confirmation(GtkTestCase):
         self.disable.assert_called_once_with()
         self.shown.assert_called_once()
 
+    def test_it_warns_about_what_is_not_done(self):
+        self.patch(sidebar, '_pending', return_value=['still running'])
+        detail = self.patch(Gtk.MessageDialog, 'format_secondary_text')
+        self.answer(Gtk.ResponseType.CANCEL)
+        self.assertIn('still running', detail.call_args[0][0])
+
+    def test_disabling_says_what_goes_on(self):
+        self.patch(sidebar, '_pending', return_value=['still running'])
+        self.patch(sidebar.plugin.PluginRegistry(), 'instances', {})
+        self.patch(sidebar, '_stop_watching')
+        sidebar._detach_if_disabled()
+        self.shown.assert_called_once()
+
     def test_failure_leaves_the_plugin_enabled(self):
         self.remove.side_effect = OSError('read only')
         self.answer(Gtk.ResponseType.OK)

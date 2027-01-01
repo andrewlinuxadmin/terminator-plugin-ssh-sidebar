@@ -77,6 +77,7 @@ class SessionPanel(Gtk.Box):
         self.list = Gtk.ListBox(activate_on_single_click=False)
         self.list.connect('row-activated', self._on_activated)
         tree.accept_drops(self.list, self.move_session)
+        tree.separate_groups(self.list)
         self.list.set_selection_mode(Gtk.SelectionMode.MULTIPLE)
         self.list.connect('selected-rows-changed', self._update_buttons)
         self.list.connect('button-press-event', self._on_button_press)
@@ -150,6 +151,7 @@ class SessionPanel(Gtk.Box):
         preferences = settings.load(os.path.dirname(data_file()))
         used = (recent.load(data_file())[:preferences['recent_count']]
                 if preferences['show_recent'] else [])
+        group = None
         for kind, item, flag in tree.rows(
                 folders.displayed(data_file(), sessions or []), listed,
                 searching, used):
@@ -161,6 +163,7 @@ class SessionPanel(Gtk.Box):
                 row = tree.shortcut_row(item)
             else:
                 row = tree.session_row(item, flag)
+            group = row.group = tree.group_of(kind, item, group)
             self.list.add(row)
             if self._key(row) in selected:
                 self.list.select_row(row)
@@ -673,6 +676,14 @@ class SessionPanel(Gtk.Box):
         session = dict(store.new_session(), folder=folder)
         self._form(session).run(
             self._save, self._check_name)
+
+    def new_session(self, session):
+        """The form of a new session, already filled in."""
+        if self._load() is None:
+            show_error(self.window, tr('invalid_file_title'),
+                       tr('invalid_file_detail', path=data_file()))
+            return
+        self._form(session, new=True).run(self._save, self._check_name)
 
     def edit_session(self, session_id):
         session = self._session(session_id)
