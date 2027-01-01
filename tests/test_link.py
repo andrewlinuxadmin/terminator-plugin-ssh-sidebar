@@ -91,6 +91,24 @@ class Command(helpers.TestCase):
                 '--file', '/x/s.json', '--link', LINK['control'],
                 LINK['token'], '--run', 'i'])
 
+    def test_a_new_terminal_says_only_where_it_connects(self):
+        target = session(user='deploy', port='2222')
+        line = command.shell_line(target, '/x/s.json', LINK, new=True)
+        self.assertEqual(shlex.split(line)[1], '--new')
+        self.assertNotIn('--new', command.shell_line(session(), '/x/s.json',
+                                                     new=True))
+        data = os.path.join(self.folder, 's.json')
+        store.save(data, [target])
+        for tty, said in ((True, '\033[H\033[2Jssh -p 2222 '
+                                 'deploy@example.com\r\n'), (False, '')):
+            output = io.StringIO()
+            output.isatty = lambda tty=tty: tty
+            with mock.patch.object(os, 'execvp') as run, \
+                    mock.patch.dict(os.environ), redirect_stdout(output):
+                askpass.launch(['--new', '--file', data, '--run', 'i'])
+            self.assertEqual(output.getvalue(), said)
+            self.assertEqual(run.call_args[0][1][-1], 'deploy@example.com')
+
     def test_the_script_for_the_server_is_valid_shell(self):
         script = command.follow_script('echo "a\'b"', 'cd' * 8)
         subprocess.run(['sh', '-n'], input=script, text=True, check=True)

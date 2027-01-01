@@ -56,14 +56,15 @@ class NoTree(OSError):
     """The account has no shell to change a whole folder with."""
 
 
-def symbolic(value, mask):
-    """(for everything, for regular files only) as "chmod" writes them.
+def symbolic(value, mask, exact=False):
+    """What "chmod" does to a tree, as three symbolic modes: what is added to
+    files and folders, what is taken from files, and what from folders.
 
-    Execute is given as "X": to folders, and to files that someone can run
-    already. It is taken from files only, so that folders stay open. Special
-    bits are never spread over a tree.
+    Execute is added as "X": to folders, and to files that someone can run
+    already. It is taken from folders only with "exact", so that they stay open
+    otherwise. Special bits are never spread over a tree.
     """
-    everything, files = [], []
+    added, files, folders = [], [], []
     for who, shift in (('u', 6), ('g', 3), ('o', 0)):
         add = remove = no_run = ''
         for letter, bit in (('r', 4), ('w', 2), ('x', 1)):
@@ -76,12 +77,13 @@ def symbolic(value, mask):
             else:
                 remove += letter
         if add:
-            everything.append(who + '+' + add)
-        if remove:
-            everything.append(who + '-' + remove)
-        if no_run:
-            files.append(who + '-' + no_run)
-    return ','.join(everything), ','.join(files)
+            added.append(who + '+' + add)
+        if remove or no_run:
+            files.append(who + '-' + remove + no_run)
+        closed = remove + (no_run if exact else '')
+        if closed:
+            folders.append(who + '-' + closed)
+    return ','.join(added), ','.join(files), ','.join(folders)
 
 
 class _Enough(Exception):
@@ -170,7 +172,7 @@ class Remote:
             raise OSError('a link has no permissions of its own')
         self.client.chmod(path, mode & 0o7777)
 
-    def chmod_tree(self, path, value, mask):
+    def chmod_tree(self, path, value, mask, exact=False):
         """The bits of "mask", as in "value", to a folder and all inside."""
         found = self.stat(names.check_path(path), follow=False)
         if found is None or found.is_link or not found.is_dir:
@@ -178,7 +180,7 @@ class Remote:
         commands = self._trusted(path, True)
         if not commands:
             raise NoTree('no shell for a whole folder')
-        commands.chmod_tree(path, *symbolic(value, mask))
+        commands.chmod_tree(path, *symbolic(value, mask, exact))
 
     def ownership(self, path):
         """(user, group, can names be used) of the path."""

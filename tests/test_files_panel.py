@@ -356,7 +356,7 @@ class Panel(helpers.GtkTestCase):
         wait(lambda: 'renamed' not in self.shown())
         self.select('made')
         with mock.patch.object(files_dialogs, 'Permissions') as window:
-            window.return_value.run.return_value = 0o700, 0o7777, False
+            window.return_value.run.return_value = 0o700, 0o7777, False, False
             self.panel.permissions()
             self.idle()
         self.assertEqual(os.stat(self.there_path('made')).st_mode & 0o7777,
@@ -400,7 +400,7 @@ class Panel(helpers.GtkTestCase):
             dialog.checks[0o100].set_active(True)
             value, mask = dialog.mode, 0o7777 & ~dialog.mixed
             dialog.dialog.destroy()
-            return value, mask, False
+            return value, mask, False, False
 
         with mock.patch.object(files_dialogs.Permissions, 'run', run):
             self.panel.permissions()
@@ -438,6 +438,36 @@ class Panel(helpers.GtkTestCase):
             self.panel.look()
         self.assertEqual(self.panel.message.get_name(), 'files_connect')
         self.assertFalse(self.panel.reconnect_button.get_visible())
+
+    def test_the_pin_goes_with_its_connection_and_focus_is_followed(self):
+        other = Terminal([dict(self.link, folder=self.there)])
+        focus = [self.terminal]
+        self.panel._current_terminal = lambda: self.panel.pinned or focus[0]
+        pinned = self.terminal._ssh_links[-1]
+        for elsewhere in (other, self.terminal):
+            with self.subTest(focused=elsewhere is other):
+                self.terminal._ssh_links = [pinned]
+                focus[0] = self.terminal
+                self.panel.look()
+                self.panel.follow_button.set_active(True)
+                self.assertIs(self.panel.pinned, self.terminal)
+                focus[0] = elsewhere
+                self.terminal._ssh_links = [dict(
+                    pinned, control=self.sockets + '/none', name='web1',
+                    seen=True)]
+                self.panel.look()
+                self.assertIsNone(self.panel.pinned)
+                self.assertFalse(self.panel.follow_button.get_active())
+                if elsewhere is other:
+                    self.assertIs(self.panel.terminal, other)
+                    self.assertEqual(
+                        self.panel.pages.get_visible_child_name(), 'browser')
+                else:
+                    self.assertEqual(self.panel.message.get_name(),
+                                     'files_ended')
+                    focus[0] = other
+                    self.panel.look()
+                    self.assertIs(self.panel.terminal, other)
 
     def test_a_pinned_panel_says_so(self):
         self.assertFalse(self.panel.pin.get_visible())
@@ -1005,7 +1035,7 @@ class Panel(helpers.GtkTestCase):
         self.select('tree')
         self.ask.return_value = files_panel.REPLACE
         with mock.patch.object(files_dialogs, 'Permissions') as window:
-            window.return_value.run.return_value = 0o750, 0o7777, True
+            window.return_value.run.return_value = 0o750, 0o7777, True, False
             self.panel.permissions()
             self.idle()
 
@@ -1017,10 +1047,122 @@ class Panel(helpers.GtkTestCase):
                                'tree/run', 'outside')],
             [0o751, 0o751, 0o640, 0o750, 0o666])  # folders stay open
 
-    def test_symbolic_modes_never_close_folders_or_spread_special_bits(self):
+    def test_symbolic_modes_and_what_folders_lose(self):
         self.assertEqual(remote.symbolic(0o4640, 0o7777), (
-            'u+rw,g+r,g-w,o-rw', 'u-x,g-x,o-x'))
-        self.assertEqual(remote.symbolic(0o755, 0o005), ('o+rX', ''))
+            'u+rw,g+r', 'u-x,g-wx,o-rwx', 'g-w,o-rw'))
+        self.assertEqual(remote.symbolic(0o4640, 0o7777, exact=True)[2],
+                         'u-x,g-wx,o-rwx')
+        self.assertEqual(remote.symbolic(0o755, 0o005), ('o+rX', '', ''))
+
+    def tree(self):
+        os.makedirs(self.there_path('tree', 'a', 'b'))
+        put(self.there_path('tree', 'a', 'b', 'data'), b'')
+        put(self.there_path('outside'), b'')
+        os.symlink(self.there_path('outside'), self.there_path('tree', 'link'))
+        os.chmod(self.there_path('outside'), 0o666)
+        names = ('tree', 'tree/a', 'tree/a/b', 'tree/a/b/data')
+        for name in reversed(names):
+            os.chmod(self.there_path(name),
+                     0o664 if name.endswith('data') else 0o775)
+
+        def restore():  # so that it can be removed
+            for name in names:
+                if os.path.exists(self.there_path(name)):
+                    os.chmod(self.there_path(name), 0o700)
+
+        self.addCleanup(restore)
+
+        def modes():
+            found = []
+            for name in names:  # opening each to look inside the next
+                mode = os.stat(self.there_path(name)).st_mode & 0o7777
+                found.append(mode)
+                os.chmod(self.there_path(name), 0o700)
+            return found
+
+        return modes
+
+    def recursive(self, mode, exact):
+        self.panel.reload()
+        wait(lambda: 'tree' in self.shown())
+        self.select('tree')
+        self.ask.return_value = files_panel.REPLACE
+        with mock.patch.object(files_dialogs, 'Permissions') as window:
+            window.return_value.run.return_value = mode, 0o7777, True, exact
+            self.panel.permissions()
+            self.idle()
+        self.errors.assert_not_called()
+        return self.ask.call_args[0][2]
+
+    def test_folders_exactly_get_the_chosen_bits(self):
+        modes = self.tree()
+        said = self.recursive(0o700, True)
+        self.assertIn('inaccessible', said)
+        self.assertEqual(modes(), [0o700, 0o700, 0o700, 0o600])
+        self.assertEqual(os.stat(self.there_path('outside')).st_mode & 0o777,
+                         0o666)
+
+    def test_without_it_folders_stay_open(self):
+        modes = self.tree()
+        self.assertNotIn('inaccessible', self.recursive(0o700, False))
+        self.assertEqual(modes(), [0o711, 0o711, 0o711, 0o600])
+
+    def test_the_owner_can_lose_execute_without_a_half_changed_tree(self):
+        for commands in (False, True):
+            with self.subTest(commands=commands):
+                modes = self.tree()
+                if commands:  # the account that only has commands
+                    shellfs.Client(self.link, threading.Event()).chmod_tree(
+                        self.there_path('tree'),
+                        *remote.symbolic(0o600, 0o7777, True))
+                else:
+                    self.recursive(0o600, True)
+                self.assertEqual(modes(), [0o600, 0o600, 0o600, 0o600])
+                shutil.rmtree(self.there_path('tree'))
+                os.unlink(self.there_path('outside'))
+
+    def test_a_folder_that_cannot_be_read_is_taken_last(self):
+        modes = self.tree()
+        self.recursive(0o300, True)
+        self.assertEqual(modes(), [0o300, 0o300, 0o300, 0o200])
+
+    def test_the_option_for_folders_shows_with_the_recursive_one(self):
+        dialog = files_dialogs.Permissions(self.panel.window, 't', 0o755,
+                                           folders=True)
+        self.assertFalse(dialog.exact.get_visible())
+        dialog.recursive.set_active(True)
+        self.assertTrue(dialog.exact.get_visible())
+        self.assertFalse(dialog.exact.get_active())
+        dialog.exact.set_active(True)
+        dialog.recursive.set_active(False)
+        with mock.patch.object(dialog.dialog, 'run',
+                               return_value=Gtk.ResponseType.OK):
+            self.assertEqual(dialog.run()[2:], (False, False))
+
+    def test_old_news_go_with_the_connection_but_not_unseen_failures(self):
+        links = self.terminal._ssh_links
+        self.panel._edit_sent('/etc/motd')
+        self.assertTrue(self.panel.notice.get_visible())
+        self.terminal._ssh_links = []
+        self.panel.look()  # ended
+        self.assertFalse(self.panel.notice.get_visible())
+        # What a transfer left halfway stays, and says of which server
+        self.terminal._ssh_links = links
+        self.panel.look()
+        self.panel._interrupted('upload', dict(self.link, name='web',
+                                               address='u@192.0.2.1'))
+        self.panel.notice_seen = True
+        self.terminal._ssh_links = []
+        self.panel.look()
+        self.assertIn('Resume', self.panel.notice.get_text())
+        self.assertIn('u@192.0.2.1', self.panel.notice.get_text())
+        # Seen, it goes with another connection; unseen, it stays
+        self.terminal._ssh_links = [dict(links[0])]
+        for seen in (False, True):
+            self.panel.notice_seen = seen
+            self.panel.link = None
+            self.panel.look()
+            self.assertEqual(self.panel.notice.get_visible(), not seen)
 
     def test_destroying_the_panel_stops_its_timer(self):
         self.panel.destroy()

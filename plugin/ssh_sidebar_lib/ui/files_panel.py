@@ -143,6 +143,7 @@ class FilesPanel(Gtk.Box):
         self.asked = None  # what to list after it
         self.sort = 'name'
         self.notice_kind = None
+        self.notice_seen = False
         self.jobs = files_jobs.of(window)
         self.edits = files_edit.of(window)
         self.edits.on_sent = self._edit_sent
@@ -382,12 +383,23 @@ class FilesPanel(Gtk.Box):
         self._show_progress()
         if self.get_mapped():
             self.look()
+            # After the look: what was never on the screen is not dropped by it
+            self.notice_seen = self.notice.get_visible()
         return True
 
     def look(self):
         terminal = self._current_terminal()
         found, why = self.link_of(terminal)
+        if found is None and self.pinned is not None:
+            # Nothing left to stay on, and the button that unpins is not on
+            # the page that says so
+            self.pinned = None
+            self.follow_button.set_active(False)
+            terminal = self._current_terminal()
+            found, why = self.link_of(terminal)
         if found is None:
+            if self.link is not None:
+                self._drop_stale(ended=True)
             ended = connect.links_of(terminal)[-1] \
                 if why == 'files_ended' else None
             if self.link is not None or self.message.get_name() != why \
@@ -410,7 +422,7 @@ class FilesPanel(Gtk.Box):
             self.entries = []
             self.store.clear()
             self.path.set_text('')
-            self._notice('')
+            self._drop_stale()
             start = reported if self.pinned is not None else None
             self.load(start or found.get('folder') or reported)
         elif self.pinned is not None and reported \
@@ -434,7 +446,16 @@ class FilesPanel(Gtk.Box):
         self.pin.set_text(pinned)
         self.pin.set_visible(bool(pinned))
 
+    def _drop_stale(self, ended=False):
+        """Another connection is shown, or this one ended. News of what went
+        well goes. A failure stays if it was not seen yet; what a transfer
+        left halfway also stays when the connection ends."""
+        if self.notice_kind == 'done' or self.notice_seen and (
+                not ended or self.notice_kind == 'list'):
+            self._notice('')
+
     def _notice(self, text, kind=None, folder=None):
+        self.notice_seen = False
         self.notice_kind = kind if text else None
         self.notice_folder = folder
         self.open_button.set_visible(bool(folder))
@@ -869,7 +890,7 @@ class FilesPanel(Gtk.Box):
                 said = '\n'.join(filter(None, (
                     said, tr('files_targz_unverified'))))
             if said:
-                self._notice(said, folder=folder)
+                self._notice(said, None if job.server_made else 'done', folder)
             if job.skipped:
                 self._report_skipped(job.skipped)
             if job.differs:
@@ -882,11 +903,11 @@ class FilesPanel(Gtk.Box):
     def _interrupted(self, operation, connection):
         """Say what a transfer or delete that did not end left behind."""
         if operation == 'upload':
-            self._notice(tr('files_upload_partial'))
+            self._notice(with_server(tr('files_upload_partial'), connection))
         elif operation == 'delete' and not connection.get('noshell'):
-            self._notice(tr('files_delete_running'))
+            self._notice(with_server(tr('files_delete_running'), connection))
         elif operation == 'chown':
-            self._notice(tr('files_chown_partial'))
+            self._notice(with_server(tr('files_chown_partial'), connection))
 
     def _offer_replace(self, pairs, connection):
         """Files that could not be resumed, since what is there differs."""
@@ -1164,14 +1185,14 @@ class FilesPanel(Gtk.Box):
                 differ, bool(folders)).run()
             if chosen is None:
                 return
-            value, mask, recursive = chosen
+            value, mask, recursive, exact = chosen
 
             def change(channel, job=None):
                 for path, mode in modes:
                     if job:
                         job.file(names.shown(posixpath.basename(path)))
                     if recursive and path in folders:
-                        channel.chmod_tree(path, value, mask)
+                        channel.chmod_tree(path, value, mask, exact)
                         continue
                     new = (mode & ~mask) | (value & mask)
                     if new != mode or not differ:
@@ -1182,7 +1203,8 @@ class FilesPanel(Gtk.Box):
                 return
             detail = files_dialogs.listing(
                 [posixpath.basename(path) for path, _mode in modes])
-            detail += '\n\n' + tr('files_chmod_tree')
+            detail += '\n\n' + tr('files_chmod_tree_exact' if exact
+                                  else 'files_chmod_tree')
             if files_dialogs.ask(
                     self.window, tr('files_chmod_tree_question'),
                     with_server(detail, connection),
@@ -1196,7 +1218,7 @@ class FilesPanel(Gtk.Box):
     def _edit_sent(self, path):
         if self.gone():
             return
-        self._notice(tr('files_edit_sent', path=names.shown(path)))
+        self._notice(tr('files_edit_sent', path=names.shown(path)), 'done')
         self.reload()
 
     def owner(self):

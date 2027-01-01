@@ -56,7 +56,9 @@ say it again. The tab opens channels in the terminal's own `ssh` connection
 typed by hand is not covered (save it first: see *Saving a terminal's
 session*). When a connection the tab was showing ends, it says which one, with
 the **Reconnect** button, which connects the saved session again in the same
-terminal.
+terminal. Messages of what went well go away when the connection ends or
+another is shown; a failure you have not seen stays, and so does what a
+transfer left halfway until the next connection.
 
 - The header shows the session's color and name, with the address below. The
   list says whether a folder is still being read (a spinner) or is empty.
@@ -78,10 +80,13 @@ terminal.
   items have different permissions, their boxes start in between and each item
   keeps its own bits unless you set the box (typing a number sets them all).
   With a folder selected, **Also everything inside the folders** changes the
-  whole tree, after a question, using `chmod -R` and `find` on the server:
-  execute is added only to folders and to files that can already run, removing
-  it changes files only (folders stay open), special bits are not spread and
-  links are not followed. It needs a shell that sees the same folders. A
+  whole tree, after a question, using `chmod` and `find` on the server. Execute
+  is added only to folders and to files that can already run; special bits are
+  not spread and links are not followed. Removing execute changes files only, so
+  folders stay open (`700` leaves them `711` if they were open to others),
+  unless you also turn on **Apply to folders exactly**: folders then get the
+  chosen bits, and without execute they cannot be entered, by you or others.
+  They are changed from the deepest up, so none is left half done. It needs a shell that sees the same folders. A
   path that cannot be listed leaves the folder shown, with the error.
 - **Owner and group** (context menu) shows who owns the entry and changes the
   owner, the group or both, by name or number, optionally with everything inside
@@ -169,7 +174,10 @@ connection (`MaxSessions 1`) has no channel left for the panel.
 
 With the panel on, the connection is the usual one, shared with it: nothing is
 run on the server that was not run before. The line typed in the terminal is
-`askpass.py … --run ID` instead of the `ssh` command. If your `ssh`
+`askpass.py … --run ID` instead of the `ssh` command. In a new tab or split,
+`askpass.py` clears that line off the screen and shows `ssh user@host` in its
+place (the same with a saved password). In the current terminal, or in a group,
+the line stays: nothing already on your screen is cleared. It holds no secret. If your `ssh`
 configuration (or the session's options) already sets a `ControlPath`, it is
 kept, and the panel works only if that configuration opens a shared connection
 there.
@@ -219,7 +227,8 @@ command line: `--sftp on|off|inherit` on `add`, `edit` and `folder defaults`.
 The **Follow terminal** button pins the panel to the terminal that had the focus
 when you pressed it, and a line says *Pinned to* the server. With **Follow cd**
 on, the panel also shows the folder of that terminal's shell as you `cd`
-(*following cd*); without it, only the pin is in effect.
+(*following cd*); without it, only the pin is in effect. The pin is released when
+that terminal's connection ends: the panel follows the focus again.
 
 **Follow cd** is what lets the panel know that folder. It is **off by default**,
 and is turned on the same three ways, or with `--follow on|off|inherit`; a

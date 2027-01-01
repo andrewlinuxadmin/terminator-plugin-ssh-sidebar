@@ -36,11 +36,12 @@ def _record(session):
 KEPT_LINKS = 5  # of each terminal: an inner connection may end first
 
 
-def _prepare(session):
+def _prepare(session, new=False):
     """(what to note on the terminal, the line to type) for a connection."""
     noted = link.for_session(session, os.path.dirname(data_file()))
     channel = noted if noted and not noted.get('off') else None
-    return noted, command.shell_line(session, data_file(), channel) + '\n'
+    line = command.shell_line(session, data_file(), channel, new)
+    return noted, line + '\n'
 
 
 def links_of(terminal):
@@ -217,7 +218,7 @@ def connect(window, session, mode, confirmed=False, terminal=None):
         return
     saved = session
     session = folders.effective(data_file(), session)
-    noted, line = _prepare(session)
+    noted, line = _prepare(session, new=mode != 'here')
     terminal = terminal or current_terminal(window)
     _log_connect(mode, session, busy=bool(busy.program(terminal)))
     if mode == 'here':
@@ -281,7 +282,7 @@ def connect_many(window, sessions):
             return
         saved = session
         session = folders.effective(data_file(), session)
-        noted, line = _prepare(session)
+        noted, line = _prepare(session, new=True)
         _dress(created[0], session, target)
         _note(created[0], noted)
         _type_when_ready(created[0], line)

@@ -261,15 +261,22 @@ class Client:
     def chmod(self, path, mode):
         self._run('chmod %o %s\n' % (mode, q(path)))
 
-    def chmod_tree(self, path, everything, files):
+    def chmod_tree(self, path, added, files, folders):
         """Symbolic modes, never through a link: "chmod -R" and "find" pass
-        over those they meet. "everything" goes to files and folders, "files"
-        to regular files only."""
-        if everything:
-            self._run('chmod -R %s -- %s\n' % (q(everything), q(path)))
+        over those they meet.
+
+        What is added goes first, from the top down. What is taken from folders
+        goes last, from the bottom up: a folder that can no longer be read or
+        entered has nothing left to be done inside.
+        """
+        if added:
+            self._run('chmod -R %s -- %s\n' % (q(added), q(path)))
         if files:
             self._run('find %s -type f -exec chmod %s {} +\n'
                       % (q(path), q(files)))
+        if folders:
+            self._run('find %s -depth -type d -exec chmod %s {} +\n'
+                      % (q(path), q(folders)))
 
     def ownership(self, path):
         """(user, group), by name where there is one; None if "stat" cannot

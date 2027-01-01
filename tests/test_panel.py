@@ -80,6 +80,15 @@ class ConnectTest(GtkTestCase):
         self.assertTrue(self.old.focused)
         self.assertEqual(self.typed, [])
 
+    def test_only_a_terminal_opened_for_it_has_the_long_line_cleared(self):
+        session = self.session(remote_command="it's")
+        panel.connect(self.win, session, 'here')
+        self.assertIn(b'askpass.py --file', self.old.vte.typed)
+        self.assertNotIn(b'--new', self.old.vte.typed)
+        self.win.tab_new.side_effect = self.opens
+        panel.connect(self.win, session, 'tab')
+        self.assertIn('askpass.py --new ', self.typed[-1][1])
+
     def test_new_tab(self):
         self.win.tab_new.side_effect = self.opens
         panel.connect(self.win, self.session(), 'tab')

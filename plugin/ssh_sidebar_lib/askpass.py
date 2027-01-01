@@ -14,7 +14,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from ssh_sidebar_lib import command, folders, i18n, log, private  # noqa: E402
+from ssh_sidebar_lib import command, folders, i18n, log, names  # noqa: E402
+from ssh_sidebar_lib import private  # noqa: E402
 from ssh_sidebar_lib import link as links  # noqa: E402
 from ssh_sidebar_lib import store  # noqa: E402
 from ssh_sidebar_lib.i18n import tr  # noqa: E402
@@ -140,12 +141,15 @@ def _safe_link(link, session, config_dir):
 
 
 def launch(argv):
-    """askpass.py [--file FILE] [--link SOCKET TOKEN] --ssh ID ssh ...|--run ID
+    """askpass.py [--new] [--file FILE] [--link SOCKET TOKEN] --ssh ID ssh ...|--run ID
 
     Starts ssh. With --run its arguments come from the saved session, and --link
     says where the files panel finds this connection.
     """
     data_file = command.default_data_file()
+    new = argv[0] == '--new'
+    if new:
+        argv = argv[1:]
     if argv[0] == '--file':
         data_file, argv = argv[1], argv[2:]
     link = None
@@ -170,11 +174,26 @@ def launch(argv):
                           SSH_SIDEBAR_PID=str(os.getpid()))  # ssh keeps it
     log.setup(os.path.dirname(data_file))
     log.write('ssh_start', mode=action.lstrip('-'), askpass=use_askpass)
+    if new:
+        announce(args)
     os.execvp(args[0], args)
 
 
+def announce(args):
+    """In a terminal just opened: the typed line gives way to where it goes."""
+    if not sys.stdout.isatty() or '--' not in args:
+        return
+    end = args.index('--')
+    words = ['ssh']
+    if '-p' in args[:end]:
+        words += ['-p', args[args.index('-p') + 1]]
+    words.append(args[end + 1])
+    sys.stdout.write('\033[H\033[2J%s\r\n' % names.shown(' '.join(words)))
+    sys.stdout.flush()
+
+
 def main():
-    if sys.argv[1:2] in (['--file'], ['--link'],
+    if sys.argv[1:2] in (['--new'], ['--file'], ['--link'],
                           ['--ssh'], ['--run']):
         launch(sys.argv[1:])
     prompt = sys.argv[1] if len(sys.argv) > 1 else ''

@@ -107,6 +107,11 @@ class Permissions:
         self.recursive = Gtk.CheckButton(label=tr('files_owner_recursive'),
                                          no_show_all=not folders)
         area.pack_start(self.recursive, False, False, 0)
+        self.exact = Gtk.CheckButton(label=tr('files_chmod_exact'),
+                                     margin_start=20, no_show_all=True)
+        self.recursive.connect('toggled', lambda check: self.exact.set_visible(
+            check.get_active()))
+        area.pack_start(self.exact, False, False, 0)
         area.show_all()
 
     def _checked(self, check, bit):
@@ -135,8 +140,8 @@ class Permissions:
         return int(text, 8)
 
     def run(self):
-        """(mode, the bits of it to set in each item, also inside folders),
-        or None."""
+        """(mode, the bits of it to set in each item, also inside folders,
+        and to folders exactly), or None."""
         found = None
         if self.dialog.run() == Gtk.ResponseType.OK:
             if self.entry.get_text().strip():
@@ -144,8 +149,9 @@ class Permissions:
             else:
                 value = self.mode
             if value is not None:
-                found = (value, 0o7777 & ~self.mixed,
-                         self.recursive.get_active())
+                inside = self.recursive.get_active()
+                found = (value, 0o7777 & ~self.mixed, inside,
+                         inside and self.exact.get_active())
         self.dialog.destroy()
         return found
 

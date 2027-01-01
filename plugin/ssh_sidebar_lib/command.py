@@ -245,14 +245,17 @@ def default_data_file():
                         'ssh_servers.json')
 
 
-def shell_line(session, data_file, link=None):
+def shell_line(session, data_file, link=None, new=False):
     """The line to be typed in the shell. It never contains the password.
 
     With a saved password, ssh is started through askpass.py, which prepares the
     environment so that ssh asks it for the password.
+
+    new: the line goes to a terminal opened for it. askpass.py then clears the
+    screen of the long line and says only where it connects.
     """
     args = build_args(session, link)
-    prefix = [ASKPASS]
+    prefix = [ASKPASS] + (['--new'] if new else [])
     if data_file != default_data_file():
         prefix += ['--file', data_file]
     launcher = prefix
