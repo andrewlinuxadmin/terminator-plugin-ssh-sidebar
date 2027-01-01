@@ -58,11 +58,16 @@ def screen(terminal):
     return (text or '').replace('\n', '')
 
 
+def first_session(panel):
+    """Not the "Recent" heading that appears after the first connection."""
+    return next(r for r in panel.list.get_children() if r.session_id)
+
+
 def connect(mode):
     def run():
         panel = window()._ssh_panel
         before = list(terminals())
-        row = panel.list.get_children()[0]
+        row = first_session(panel)
         panel.list.select_row(row)
         panel._connect(row, mode)
         report['target_' + mode] = [
@@ -94,7 +99,7 @@ def make_group():
 
 def send_to_group():
     panel = window()._ssh_panel
-    row = panel.list.get_children()[0]
+    row = first_session(panel)
     menu = panel._group_menu(row)
     menu.get_children()[0].activate()
 
@@ -184,15 +189,17 @@ def scenario_reload():
         lambda: window().split_axis(terminals()[0], False), note('before'),
         edit_plugin("tr('title')", "'RELOADED'"),
         reload, None, reloaded('reloaded'),
-        edit_plugin('SIDEBAR_WIDTH = 220', 'SIDEBAR_WIDTH = ('),
+        edit_plugin('UPDATE_DELAY = 5', 'UPDATE_DELAY = ('),
         reload, None, close_dialogs, reloaded('broken'),
     ]
 
 
-def hide_and_widen():
-    paned = window()._ssh_paned
-    paned.set_position(300)
-    paned.get_child1().set_visible(False)
+def widen():
+    window()._ssh_paned.set_position(300)
+
+
+def hide():  # a step later, once the dragged width was saved
+    window()._ssh_paned.get_child1().set_visible(False)
 
 
 def layout_of_sidebar():
@@ -201,7 +208,7 @@ def layout_of_sidebar():
 
 
 def scenario_hidden_reload():
-    return [hide_and_widen, reload, None,
+    return [widen, None, hide, reload, None,
             lambda: report.pop('old_panel'), layout_of_sidebar]
 
 

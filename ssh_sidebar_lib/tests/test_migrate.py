@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 import helpers
-from ssh_sidebar_lib import migrate, store, transfer
+from ssh_sidebar_lib import folders, migrate, store, transfer
 
 OLD = [{'id': '1', 'name': 'web', 'host': 'example.com'}]
 
@@ -19,6 +19,15 @@ def rename_host(documents):
 
 
 class Upgrade(helpers.TestCase):
+    """The mechanism, with the plugin still at format 1."""
+
+    def setUp(self):
+        super().setUp()
+        for patcher in (mock.patch.object(migrate, 'FORMAT', 1),
+                        mock.patch.dict(migrate.STEPS, clear=True)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def path(self, name):
         return os.path.join(self.folder, name)
 
@@ -132,6 +141,7 @@ class Upgrade(helpers.TestCase):
 
     def test_old_exports_are_converted_on_import(self):
         self.put('export.json', {'format': transfer.FORMAT, 'version': 1,
+                                 'config_format': 1,
                                  'sessions': [{'name': 'a', 'old': 'h'}]})
 
         def step(documents):
@@ -144,8 +154,29 @@ class Upgrade(helpers.TestCase):
         self.assertEqual((valid[0][0]['host'], invalid), ('h', 0))
 
     def test_every_format_has_its_step(self):
+        mock.patch.stopall()
         self.assertEqual(sorted(migrate.STEPS),
                          list(range(2, migrate.FORMAT + 1)))
+
+
+class Format2(helpers.TestCase):
+    """"/" became the separator of folder levels."""
+
+    def test_names_with_a_slash_keep_being_one_folder(self):
+        data = os.path.join(self.folder, 'ssh_servers.json')
+        store.write(data, [{'name': 'a', 'host': 'h', 'folder': 'DEV/QA'},
+                           'wrong entry'])
+        store.write(folders.path_for(data), [{'name': 'DEV/QA',
+                                              'collapsed': True}])
+        result = migrate.upgrade(self.folder)
+        self.assertEqual((result.status, result.version),
+                         ('upgraded', '0.3.0'))
+        listed = folders.load(data, store.load(data))
+        self.assertEqual([(f['name'], f['collapsed']) for f in listed],
+                         [('DEV-QA', True)])
+        with open(os.path.join(
+                self.folder, 'ssh_servers.until-0.3.0.json')) as handle:
+            self.assertIn('DEV/QA', handle.read())
 
 
 class Notices(helpers.GtkTestCase):

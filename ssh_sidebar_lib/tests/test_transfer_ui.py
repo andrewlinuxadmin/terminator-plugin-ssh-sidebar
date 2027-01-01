@@ -99,9 +99,13 @@ class ImportTest(UiCase):
 
     def test_replace_or_ignore(self):
         self.incoming({'name': 'web', 'host': 'other'})
-        for answer, host in ((transfer_ui.IGNORE, 'example.com'),
-                             (transfer_ui.REPLACE, 'other')):
-            self.message.return_value = answer
+        for answers, host in (
+                ([transfer_ui.IGNORE, None], 'example.com'),
+                # its saved password would go to the new host: ask once more
+                ([transfer_ui.REPLACE, Gtk.ResponseType.CANCEL],
+                 'example.com'),
+                ([transfer_ui.REPLACE, transfer_ui.APPLY, None], 'other')):
+            self.message.side_effect = answers
             transfer_ui.import_sessions(None)
             self.assertEqual(self.names(), {'web': host})
 
@@ -134,7 +138,8 @@ class ImportTest(UiCase):
     def test_summary(self):
         self.incoming({'name': 'n', 'host': 'h'}, {'name': 'bad'},
                       {'name': 'web', 'host': 'other'})
-        self.message.side_effect = [transfer_ui.REPLACE, None]
+        self.message.side_effect = [transfer_ui.REPLACE, transfer_ui.APPLY,
+                                    None]
         transfer_ui.import_sessions(None)
         self.assertIn('Added: 1. Replaced: 1. Ignored: 0. Invalid: 1.',
                       self.detail())
@@ -211,9 +216,11 @@ class WindowsTest(GtkTestCase):
                  if not isinstance(i, Gtk.SeparatorMenuItem)]
         self.assertEqual(
             [texts(i)[0] for i in items],
-            ['Import sessions…', 'Import from ~/.ssh/config…', 'Export sessions…', 'Check for updates…',
+            ['Import sessions…', 'Import from ~/.ssh/config…', 'Export sessions…',
+             'Restore removed sessions…', 'Check for updates…',
              'Plugin preferences…', 'Reload SSH sidebar', 'Uninstall plugin…', 'About'])
-        with mock.patch.object(transfer_ui, 'import_sessions') as load, \
+        with mock.patch.object(transfer_ui.trash_ui, 'restore') as restore, \
+                mock.patch.object(transfer_ui, 'import_sessions') as load, \
                 mock.patch.object(transfer_ui, 'export_sessions') as dump, \
                 mock.patch.object(transfer_ui.update_ui, 'check') as update, \
                 mock.patch.object(transfer_ui.about, 'show') as about, \
@@ -222,6 +229,7 @@ class WindowsTest(GtkTestCase):
             for item in items:
                 item.activate()
         load.assert_called_once()
+        restore.assert_called_once()
         dump.assert_called_once()
         reload.assert_called_once_with()
         about.assert_called_once()

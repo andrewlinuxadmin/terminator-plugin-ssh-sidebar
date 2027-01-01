@@ -14,14 +14,17 @@ def signature(path):
 
 
 class FileWatcher:
-    """Every interval seconds, call on_change() if the file is different."""
+    """Every interval seconds, call on_change() if a file is different."""
 
-    def __init__(self, path, on_change):
-        self.path = path
+    def __init__(self, path, on_change, *others):
+        self.paths = (path, *others)
         self.on_change = on_change
         self.interval = 0
         self._source = None
-        self._seen = signature(path)
+        self._seen = self._look()
+
+    def _look(self):
+        return [signature(path) for path in self.paths]
 
     def set_interval(self, seconds):
         """0 turns the checks off."""
@@ -33,7 +36,7 @@ class FileWatcher:
             self._source = GLib.timeout_add_seconds(seconds, self.check)
 
     def check(self):
-        current = signature(self.path)
+        current = self._look()
         if current != self._seen:
             self._seen = current
             self.on_change()

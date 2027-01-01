@@ -11,7 +11,8 @@ Open the sidebar from the terminal's context menu (right click), with
 
 ![Terminator's context menu with the SSH sessions sidebar entry](docs/screenshots/open-sidebar.png)
 
-The sidebar, with sessions organized in folders:
+The sidebar, with favorites, recent sessions, folders inside folders and color
+marks:
 
 ![The sidebar beside a terminal](docs/screenshots/sidebar.png)
 
@@ -21,7 +22,7 @@ The menu of a session:
 
 | Session form | Plugin preferences |
 |---|---|
-| ![Editing a session](docs/screenshots/session-form.png) | ![Settings in Terminator's preferences](docs/screenshots/preferences.png) |
+| ![Editing a session, with what it takes from its folders](docs/screenshots/session-form.png) | ![Settings in Terminator's preferences](docs/screenshots/preferences.png) |
 
 The sessions and servers shown are examples.
 
@@ -30,6 +31,8 @@ The sessions and servers shown are examples.
 ```
 curl -fsSL https://raw.githubusercontent.com/andrewlinuxadmin/terminator-plugin-ssh-sidebar/refs/heads/main/install.sh | bash
 ```
+
+It installs the latest release.
 
 The [script](install.sh) needs `curl`, `tar` and `python3`. It copies the plugin
 to `~/.config/terminator/plugins/` (no root needed). Then restart Terminator and,

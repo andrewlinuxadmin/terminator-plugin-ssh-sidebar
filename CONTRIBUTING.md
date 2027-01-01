@@ -30,7 +30,7 @@ the installed copy.
 |---|---|
 | `ssh_sidebar.py` | What Terminator loads; only imports the plugin. Keep it tiny |
 | `ssh_sidebar_lib/` | The plugin, its translations, icons and tests |
-| `install.sh` | Installs or updates from the `main` branch |
+| `install.sh` | Installs or updates from the latest release |
 | `test.sh` | Runs the tests against a Terminator release |
 | `docs/screenshots/` | Images of the README |
 | `tools/` | Helpers for development |
@@ -42,9 +42,18 @@ Only `ssh_sidebar.py` and `ssh_sidebar_lib/` are installed.
 | File | Contents |
 |---|---|
 | `sidebar.py` | The plugin: attaches the sidebar to the window, menus, reload |
-| `panel.py` | Session list, context menu and connection |
+| `panel.py` | Session list and context menu |
+| `connect.py` | Opens sessions in terminals |
+| `destination.py` | Where a saved password would be sent |
+| `files.py` | Safe writing of the configuration files |
+| `background.py` | Slow work without freezing windows |
 | `tree.py`, `folders.py` | Folders, search and drag and drop |
-| `dialog.py` | Session form |
+| `dialog.py`, `folder_dialog.py`, `appearance.py` | Session and folder forms |
+| `recent.py`, `trash.py`, `trash_ui.py` | Recent sessions and removed ones |
+| `locking.py` | One writer at a time (sidebar and command line) |
+| `risk.py` | What in an imported file would run programs here |
+| `busy.py` | Whether a terminal is running a program |
+| `shortcuts.py` | Keyboard shortcuts |
 | `store.py` | `ssh_servers.json` and validation |
 | `settings.py`, `prefs_page.py` | Preferences and their page |
 | `migrate.py` | Versions of the configuration files |
@@ -112,7 +121,10 @@ In `~/.config/terminator/`:
 | `ssh_servers.json` | Sessions |
 | `ssh_folders.json` | Folders |
 | `ssh_sidebar.json` | Preferences |
-| `ssh_sidebar_format.json` | `{"format": 1, "version": "0.4.0"}`, written by `migrate.py` |
+| `ssh_recent.json` | Ids of the last used sessions |
+| `ssh_trash.json` | Removed sessions |
+| `.ssh_sidebar.lock` | Empty; locked while writing |
+| `ssh_sidebar_format.json` | `{"format": 2, "version": "0.4.0"}`, written by `migrate.py` |
 
 `format` numbers the shape of the other three files. It is independent of the
 plugin version and changes only when their contents do. `version` is the newest
@@ -161,6 +173,10 @@ is renamed, changes type or meaning, or a file is renamed or restructured.
    `documents` holding only `ssh_servers.json`.
 
 A step must never be changed or removed once released: users jump versions.
+
+Without `ssh_sidebar_format.json`, files that already have what format 2 writes
+(or an unreadable record) are not converted. A file written by hand with `/` in
+a folder name and none of those fields is converted once, keeping a copy.
 
 ## Tests
 
@@ -218,8 +234,14 @@ tools/sample-sessions.py 10 200
 ```
 
 It creates 10 folders and 200 sessions with random `test-*` names through the
-command line, waits, and removes what it created when you answer `y`. It writes
-to your own sessions unless `--file` is given.
+command line, waits, and removes what it created when you answer `y`, without
+going through the trash. Some folders go inside others (`--depth`, 3 by default;
+1 keeps them all at the top). It writes to your own sessions unless `--file` is
+given.
+
+A test that waits more than 60 seconds (a window nobody answers) stops and
+prints where it is. When an English text changes, update every translation and
+then its hash in `tests/translated_from.json`.
 
 ## Releases
 
@@ -227,15 +249,38 @@ to your own sessions unless `--file` is given.
    step 4 above.
 2. Run `./test.sh` (and with the oldest Terminator you care about).
 3. Commit, push and publish a GitHub release tagged `v<VERSION>`.
+4. If releases are signed, run `tools/release.sh v<VERSION>` and upload the two
+   files it makes with the command it prints.
 
 Installed plugins look at the latest release, download the archive of its tag
 and replace `ssh_sidebar.py` and `ssh_sidebar_lib/`, keeping the previous
 version in `~/.config/terminator/ssh_sidebar_backup`. The updater that runs is
 the **old** one: keep the files listed in its `REQUIRED` (`install.py`) and do
 not count on it for new steps (do them when the new version starts, as
-`make_executable` and `migrate` do). `install.sh` installs from `main`, so
-`main` should always work.
+`make_executable` and `migrate` do). `install.sh` also installs the latest
+release; only the script itself is read from `main`.
+
+### Signed releases
+
+Signing is off until `ssh_sidebar_lib/release_signers` exists. From the version
+that ships it on, the *Update* button only accepts an archive signed by one of
+its keys, so **losing the key means users have to reinstall by hand**. To turn
+it on, make a key used for nothing else (keep it out of the repository, with a
+passphrase) and commit only its public half:
+
+    ssh-keygen -t ed25519 -f ~/.ssh/ssh-sidebar-release -C release
+    echo "release $(cat ~/.ssh/ssh-sidebar-release.pub)" \
+        > ssh_sidebar_lib/release_signers
+
+Every release after that needs step 4. `install.sh` does not check signatures.
 
 ## License
 
 GPL-3.0-or-later. Contributions are accepted under the same license.
+
+## Importing from others
+
+`risk.py` lists what is known to be harmless; everything else is shown to the
+user. Add an `-o` option to `SAFE` only if it cannot run a program, write a
+file, change the destination unseen or weaken the host key check. All reading of
+ssh flags goes through `risk.parse`.

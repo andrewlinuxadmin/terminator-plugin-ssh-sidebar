@@ -45,10 +45,28 @@ def download(url):
         return answer.read()
 
 
+def _cached():
+    """The newest tag already downloaded, or None."""
+    try:
+        names = os.listdir(os.path.join(CACHE, 'versions'))
+    except OSError:
+        return None
+    tags = [n for n in names if re.fullmatch(r'v\d+(\.\d+)*', n)]
+    return max(tags, key=lambda t: [int(p) for p in t[1:].split('.')],
+               default=None)
+
+
 def tag_of(version):
     """The release tag for "latest", "2.1.4" or "v2.1.4"."""
     if version == 'latest':
-        version = json.loads(download(LATEST))['tag_name']
+        try:
+            version = json.loads(download(LATEST))['tag_name']
+        except OSError:
+            cached = _cached()
+            if not cached:
+                raise
+            print('No network: using the newest Terminator already downloaded.')
+            version = cached
     if not re.fullmatch(r'v?\d+(\.\d+)*', version):
         raise SystemExit('not a version number: %s' % version)
     return 'v' + version.lstrip('v')

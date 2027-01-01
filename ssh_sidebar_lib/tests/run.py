@@ -19,6 +19,7 @@ keeps its number (#) until tests are added or removed.
 
 import argparse
 import concurrent.futures
+import faulthandler
 import os
 import re
 import shutil
@@ -33,6 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SLOW = 'test_integration'  # split into one process per test
 SESSION = 'SSH_SIDEBAR_TEST_SESSION'
 MARK = '@@result '  # how a process tells the parent about one test
+HUNG = 60  # seconds: a test waiting for a window nobody answers
 COLORS = {'ok': '32', 'FAIL': '31', 'ERROR': '31', 'skip': '33'}
 
 
@@ -68,10 +70,14 @@ class Reporter(unittest.TextTestResult):
 
     def startTest(self, test):
         self.status, self.started = 'ok', time.monotonic()
+        # Show where it is stuck, instead of only being killed later
+        faulthandler.dump_traceback_later(HUNG, exit=True,
+                                          file=self.channel)
         super().startTest(test)
 
     def stopTest(self, test):
         super().stopTest(test)
+        faulthandler.cancel_dump_traceback_later()
         self.tell(self.status, test, time.monotonic() - self.started)
         self.status = None
 

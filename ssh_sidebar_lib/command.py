@@ -5,6 +5,7 @@ import re
 import shlex
 import subprocess
 
+from ssh_sidebar_lib import risk
 from ssh_sidebar_lib.i18n import tr
 
 ASKPASS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -39,8 +40,7 @@ def check_options(options):
     and accepts the value (-G only reads the configuration, nothing connects).
     """
     for option in options:
-        if not re.fullmatch(r'[A-Za-z][A-Za-z0-9]*=(?!\s)[^=\s].*|'
-                            r'[A-Za-z][A-Za-z0-9]*==.*', option):
+        if not re.fullmatch(r'[A-Za-z][A-Za-z0-9]*=(?!\s)[^=\s].*', option):
             # "-o Key value", "Key value" and "Key = value" have a clear fix
             parts = re.fullmatch(
                 r'(?:-o\s*)?([A-Za-z][A-Za-z0-9]*)(?:\s*=\s*|\s+)([^=\s].*)',
@@ -57,8 +57,21 @@ def check_options(options):
             continue  # cannot ask: the format is all that can be checked
         if done.returncode:
             errors = done.stderr.strip().splitlines() or ['?']
+            errors[-1] = re.sub(r'^command-line: line \d+: ', '', errors[-1])
             return tr('v_option_ssh', option=option, error=errors[-1])
     return None
+
+
+def check_extra(text):
+    """The problem with the extra arguments before saving them, or None.
+
+    ValueError if the quotes do not close.
+    """
+    for flag, value in risk.parse(text):
+        if value == '':
+            return tr('v_extra_value', flag='-' + flag)
+    words = risk.stray(text)
+    return tr('v_extra_word', word=words[0]) if words else None
 
 
 def build_args(session):
@@ -82,6 +95,12 @@ def build_args(session):
         args += ['-o', 'ServerAliveInterval=' + session['keepalive']]
     for option in session['options']:
         args += ['-o', option]
+    if risk.stray(session['extra_args']):
+        raise ValueError(tr('v_extra_word',
+                            word=risk.stray(session['extra_args'])[0]))
+    problem = check_extra(session['extra_args'])
+    if problem:
+        raise ValueError(problem)
     args += shlex.split(session['extra_args'])
     if session['remote_command'] or session['after_command']:
         args.append('-t')   # commands such as top and tmux need a terminal
@@ -122,8 +141,10 @@ def shell_line(session, data_file):
     prefix = [ASKPASS]
     if data_file != default_data_file():
         prefix += ['--file', data_file]
-    if session['after_command']:
-        # The script is long: the launcher reads the session instead
+    # fish and csh quote these differently: the launcher runs ssh without them
+    if session['after_command'] or any(
+            c in arg for arg in args for c in "'\\!"):
+        # (and the script of after_command is long)
         args = prefix + ['--run', session['id']]
     elif session['has_password'] or session['has_passphrase']:
         args = prefix + ['--ssh', session['id']] + args

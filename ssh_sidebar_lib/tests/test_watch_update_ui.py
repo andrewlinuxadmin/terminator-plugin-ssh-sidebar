@@ -131,7 +131,7 @@ class UpdateWindowsTest(GtkTestCase):
         self.answer(update_ui.UPDATE)
         self.install.assert_called_once_with('v9.0.0')
         self.reload.assert_called_once_with()
-        self.assertEqual(self.title(), 'Updated to version v9.0.0')
+        self.assertEqual(self.title(), 'Updated to version 9.0.0')
 
     def test_declining_changes_nothing(self):
         self.report('v9.0.0')

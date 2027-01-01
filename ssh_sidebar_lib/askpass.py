@@ -9,12 +9,13 @@ terminal.
 
 import getpass
 import os
+import stat
 import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from ssh_sidebar_lib import command, i18n, store  # noqa: E402
+from ssh_sidebar_lib import command, folders, i18n, store  # noqa: E402
 from ssh_sidebar_lib.i18n import tr  # noqa: E402
 
 
@@ -46,7 +47,8 @@ def secret_kind(prompt, session):
                 return 'password'
     if session['has_passphrase'] and session['identity']:
         path = os.path.expanduser(session['identity'])
-        if prompt.startswith("Enter passphrase for key '%s'" % path):
+        # the whole question, as ssh writes it (it cuts long paths)
+        if prompt == "Enter passphrase for key '%.100s': " % path:
             return 'passphrase'
     return None
 
@@ -59,6 +61,10 @@ def first_attempt(kind):
     folder = os.path.join(os.environ.get('XDG_RUNTIME_DIR', '/tmp'),
                           'ssh-sidebar-%d' % os.getuid())
     os.makedirs(folder, mode=0o700, exist_ok=True)
+    found = os.lstat(folder)  # without XDG_RUNTIME_DIR others can write there
+    if (not stat.S_ISDIR(found.st_mode) or found.st_uid != os.getuid()
+            or found.st_mode & 0o077):
+        raise OSError('unsafe folder: ' + folder)
     marker = os.path.join(folder, '%d-%s-%s' % (parent, started, kind))
     try:
         os.close(os.open(marker, os.O_CREAT | os.O_EXCL, 0o600))
@@ -68,8 +74,18 @@ def first_attempt(kind):
 
 
 def from_vault(prompt):
+    # A jump host is another ssh: it inherits the environment, and its question
+    # may read the same as that of the destination
+    if str(os.getppid()) != os.environ.get('SSH_SIDEBAR_PID'):
+        return None
     session = store.find(store.load(os.environ['SSH_SIDEBAR_FILE']),
                          os.environ['SSH_SIDEBAR_SESSION'])
+    if folders.unreliable(os.environ['SSH_SIDEBAR_FILE']):
+        # What the folders give is unknown: the address may be another one
+        sys.stderr.write(tr('askpass_error', error='ssh_folders.json') + '\n')
+        return None
+    if session:
+        session = folders.effective(os.environ['SSH_SIDEBAR_FILE'], session)
     kind = session and secret_kind(prompt, session)
     if not kind or not first_attempt(kind):
         return None
@@ -86,7 +102,10 @@ def ask_on_terminal(prompt):
         if mode == 'none':  # notice, e.g. "touch your security key"
             tty.write((prompt + '\n').encode())
             return ''
-        if mode == 'confirm' or 'yes/no' in prompt:
+        # A server's own questions come as "(user@host) ...": never echoed
+        host_key = not prompt.startswith('(') and (
+            '(yes/no' in prompt or "type 'yes'" in prompt)
+        if mode == 'confirm' or host_key:
             tty.write(prompt.encode())
             answer = tty.readline().decode().strip()
             if mode == 'confirm' and answer.lower() not in ('y', 'yes', 's'):
@@ -109,13 +128,14 @@ def launch(argv):
         session = store.find(store.load(data_file), session_id)
         if not session:
             sys.exit(tr('askpass_error', error=tr('session_gone')))
-        args = command.build_args(session)
+        args = command.build_args(folders.effective(data_file, session))
         use_askpass = session['has_password'] or session['has_passphrase']
     if use_askpass:
         os.environ.update(SSH_ASKPASS=command.ASKPASS,
                           SSH_ASKPASS_REQUIRE='force',
                           SSH_SIDEBAR_FILE=data_file,
-                          SSH_SIDEBAR_SESSION=session_id)
+                          SSH_SIDEBAR_SESSION=session_id,
+                          SSH_SIDEBAR_PID=str(os.getpid()))  # ssh keeps it
     os.execvp(args[0], args)
 
 

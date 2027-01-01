@@ -238,7 +238,9 @@ class Sidebar(GtkTestCase):
 
         folder_menu = self.panel._menu(self.row('Web'))
         self.assertEqual(labels(folder_menu), [
-            'New session here…', 'Rename folder…', 'Delete folder'])
+            'New session here…', 'New folder inside…', 'Connect all in splits',
+        'Folder defaults…',
+        'Rename folder…', 'Delete folder…'])
         move = self.panel._move_menu(self.row('a'))
         self.assertEqual(labels(move), ['Web', 'New folder…'])
         move.get_children()[0].activate()

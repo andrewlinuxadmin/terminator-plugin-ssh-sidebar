@@ -22,9 +22,12 @@ def image(name, size=Gtk.IconSize.MENU):
     return Gtk.Image.new_from_gicon(gicon(name), size)
 
 
-def button(name, size=Gtk.IconSize.BUTTON):
+def button(name, size=Gtk.IconSize.BUTTON, label=None):
+    """label: what a screen reader says for a button that has only an icon."""
     widget = Gtk.Button()
     widget.add(image(name, size))
+    if label:
+        widget.get_accessible().set_name(label)
     return widget
 
 

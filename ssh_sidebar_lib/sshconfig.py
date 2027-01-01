@@ -5,6 +5,7 @@ configuration. The file is only read here to list the aliases; what each one
 means is asked to ssh (ssh -G), which knows wildcards, Include and Match.
 """
 
+import concurrent.futures
 import glob
 import os
 import re
@@ -121,9 +122,13 @@ def scan(path=None):
     """
     names, patterns = aliases(path or os.path.expanduser(DEFAULT))
     hosts, left_out = [], [(p, 'pattern') for p in patterns]
-    for alias in names:
+    def read(alias):
         session = dict(store.new_session(), name=alias, host=alias)
-        values = None if store.validate(session) else effective(alias, path)
+        return None if store.validate(session) else effective(alias, path)
+
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        found = list(pool.map(read, names))
+    for alias, values in zip(names, found):
         if values is None:
             left_out.append((alias, 'invalid'))
         elif _is_git(values):
@@ -137,7 +142,14 @@ def scan(path=None):
     return hosts, left_out
 
 
-def items(chosen):
-    """The sessions for transfer.plan: [(session, no secrets)]."""
-    return [(dict(store.new_session(), name=alias, host=alias), {})
-            for alias in chosen]
+def items(chosen, path=None):
+    """The sessions for transfer.plan: [(session, no secrets)].
+
+    Aliases of another file than the default only resolve with -F.
+    """
+    extra = ''
+    if path and os.path.realpath(path) != os.path.realpath(
+            os.path.expanduser(DEFAULT)):
+        extra = '-F ' + shlex.quote(os.path.abspath(path))
+    return [(dict(store.new_session(), name=alias, host=alias,
+                  extra_args=extra), {}) for alias in chosen]

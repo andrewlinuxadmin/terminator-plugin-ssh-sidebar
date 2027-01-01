@@ -45,8 +45,8 @@ class Store(helpers.TestCase):
         with self.assertRaises(TypeError):
             store.save(self.path(), [object()])
         self.assertEqual(self.read(), before)
-        self.assertEqual(os.listdir(os.path.dirname(self.path())),
-                         ['ssh_servers.json'])
+        self.assertEqual(sorted(os.listdir(os.path.dirname(self.path()))),
+                         ['.ssh_sidebar.lock', 'ssh_servers.json'])
 
     def test_find(self):
         session = self.session()

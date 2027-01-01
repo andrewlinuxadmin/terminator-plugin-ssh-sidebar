@@ -6,7 +6,9 @@ from unittest import mock
 
 import helpers
 from helpers import GtkTestCase, pump, texts, walk
+
 from ssh_sidebar_lib import store
+from ssh_sidebar_lib import connect as connecting
 
 if helpers.has_display():
     from gi.repository import Gdk, Gtk
@@ -51,26 +53,27 @@ class FakeTerminal:
 class ConnectTest(GtkTestCase):
     def setUp(self):
         super().setUp()
-        self.patch(panel, 'data_file',
+        self.patch(connecting, 'data_file',
                    return_value=os.path.join(self.folder, 's.json'))
         self.old = FakeTerminal()
         self.new = FakeTerminal()
-        self.terminator = self.patch(panel, 'Terminator').return_value
+        self.terminator = self.patch(connecting, 'Terminator').return_value
         self.terminator.terminals = [self.old]
         self.terminator.last_focused_term = self.old
         self.win = mock.Mock()
         self.win.get_visible_terminals.return_value = {self.old: None}
         self.typed = []
-        self.patch(panel, '_type_when_ready',
+        self.patch(connecting, '_type_when_ready',
                    side_effect=lambda t, line: self.typed.append((t, line)))
-        self.name_tab = self.patch(panel, '_name_tab')
+        self.name_tab = self.patch(connecting, '_name_tab')
 
     def opens(self, *_args):
         self.terminator.terminals.append(self.new)
 
     def test_current_terminal_types_at_once(self):
         panel.connect(self.win, self.session(), 'here')
-        self.assertEqual(self.old.vte.typed, b'ssh -- example.com\n')
+        self.assertEqual(self.old.vte.typed,
+                         b'\x05\x15ssh -- example.com\n')
         self.assertTrue(self.old.focused)
         self.assertEqual(self.typed, [])
 
@@ -96,21 +99,21 @@ class ConnectTest(GtkTestCase):
         self.name_tab.assert_not_called()
 
     def test_nothing_is_typed_if_no_terminal_opens(self):
-        with mock.patch.object(panel, 'err') as logged:
+        with mock.patch.object(connecting, 'err') as logged:
             panel.connect(self.win, self.session(), 'tab')
         logged.assert_called_once()
         self.assertEqual((self.typed, self.old.vte.typed), ([], b''))
 
     def test_uses_a_visible_terminal_when_focus_is_elsewhere(self):
         self.terminator.last_focused_term = FakeTerminal()
-        self.assertIs(panel._current_terminal(self.win), self.old)
+        self.assertIs(panel.current_terminal(self.win), self.old)
 
 
 @helpers.needs_display
 class TypingTest(GtkTestCase):
     def test_waits_for_the_prompt_and_types_once(self):
         terminal = FakeTerminal()
-        panel._type_when_ready(terminal, 'ssh x\n')
+        connecting._type_when_ready(terminal, 'ssh x\n')
         self.assertEqual(terminal.vte.typed, b'')
         send = terminal.vte.handlers[1]
         terminal.vte.output()
@@ -121,7 +124,7 @@ class TypingTest(GtkTestCase):
 
     def test_types_even_if_the_shell_prints_nothing(self):
         terminal = FakeTerminal()
-        panel._type_when_ready(terminal, 'ssh x\n')
+        connecting._type_when_ready(terminal, 'ssh x\n')
         pump(2400)
         self.assertEqual(terminal.vte.typed, b'ssh x\n')
 
@@ -132,13 +135,13 @@ class TypingTest(GtkTestCase):
         window = mock.Mock()
         window.get_child.return_value = notebook
         with mock.patch.object(notebook, 'get_tab_label', return_value=label):
-            panel._name_tab(window, 'web')
+            connecting._name_tab(window, 'web')
         label.set_custom_label.assert_called_once_with('web')
 
     def test_without_tabs_there_is_nothing_to_name(self):
         window = mock.Mock()
         window.get_child.return_value = Gtk.Label()
-        panel._name_tab(window, 'web')
+        connecting._name_tab(window, 'web')
 
 
 class PanelCase(GtkTestCase):
@@ -146,7 +149,9 @@ class PanelCase(GtkTestCase):
         super().setUp()
         self.data = os.path.join(self.folder, 'ssh_servers.json')
         self.patch(panel, 'data_file', return_value=self.data)
+        self.patch(connecting, 'data_file', return_value=self.data)
         self.terminator = self.patch(panel, 'Terminator').return_value
+        self.patch(connecting, 'Terminator', return_value=self.terminator)
         self.win = self.window()
         self.terminator.windows = [self.win]
         self.errors = self.patch(panel, 'show_error')
@@ -177,8 +182,8 @@ class PanelCase(GtkTestCase):
         answers = [Gtk.ResponseType.OK, Gtk.ResponseType.CANCEL]
         original = dialog.SessionDialog.__init__
 
-        def init(form, *args):
-            original(form, *args)
+        def init(form, *args, **kwargs):
+            original(form, *args, **kwargs)
             for key, value in values.items():
                 form.widgets[key].set_text(value)
             form.dialog.run = lambda: answers.pop(0)
@@ -189,12 +194,13 @@ class PanelCase(GtkTestCase):
 class ListTest(PanelCase):
     def test_empty_and_broken_file_messages(self):
         self.build()
-        self.assertEqual(self.panel.empty.get_text(), 'No saved sessions')
+        self.assertEqual(self.panel.empty.get_text(), 'No sessions yet. Press + to add one, or '
+                         'import from the ⚙ menu.')
         os.mkdir(self.data)
         with mock.patch.object(panel, 'err'):
             self.panel.refresh()
-        self.assertEqual(self.panel.empty.get_text(),
-                         'Could not read ssh_servers.json')
+        self.assertIn('Cannot read %s: ' % self.data,
+                      self.panel.empty.get_text())
 
     def test_sorted_by_name_with_address(self):
         self.build(self.session(name='b'),
@@ -263,13 +269,41 @@ class AddEditTest(PanelCase):
             self.panel.add_session()
         self.errors.assert_called_once()
 
-    def test_edit_keeps_id_and_password(self):
+    def edit_host(self, answer):
+        """Change the host of a session with a password; answer the question."""
         old = self.session(has_password=True)
         self.build(old)
         self.fill(host='other')
-        self.panel.edit_session(old['id'])
-        self.assertEqual(self.saved(), [dict(old, host='other')])
+        with mock.patch.object(Gtk.MessageDialog, 'run',
+                               return_value=answer) as asked:
+            if answer == Gtk.ResponseType.CANCEL:  # back to the form: give up
+                asked.side_effect = [answer]
+                with mock.patch.object(
+                        Gtk.Dialog, 'run',
+                        side_effect=[Gtk.ResponseType.OK,
+                                     Gtk.ResponseType.CANCEL]):
+                    self.panel.edit_session(old['id'])
+            else:
+                self.panel.edit_session(old['id'])
+        asked.assert_called_once()
         self.store_secret.assert_not_called()
+        return old
+
+    def test_edit_keeps_id_and_password_if_told_to(self):
+        old = self.edit_host(Gtk.ResponseType.NO)
+        self.assertEqual(self.saved(), [dict(old, host='other')])
+        self.clear_secret.assert_not_called()
+
+    def test_edit_of_the_destination_can_forget_the_password(self):
+        old = self.edit_host(Gtk.ResponseType.YES)
+        self.assertEqual(self.saved(),
+                         [dict(old, host='other', has_password=False)])
+        self.clear_secret.assert_called_once_with(old['id'], 'password')
+
+    def test_edit_of_the_destination_can_be_given_up(self):
+        old = self.edit_host(Gtk.ResponseType.CANCEL)
+        self.assertEqual(self.saved(), [old])
+        self.clear_secret.assert_not_called()
 
     def test_rename_to_a_used_name_is_refused(self):
         first, second = self.session(name='a'), self.session(name='b')
@@ -355,7 +389,7 @@ class ActionsTest(PanelCase):
     def test_context_menu_entries_and_actions(self):
         items = [i for i in self.panel._menu(self.select()).get_children()
                  if not isinstance(i, Gtk.SeparatorMenuItem)]
-        self.assertEqual(len(items), 8)
+        self.assertEqual(len(items), 10)
         for item in items:
             self.assertTrue(
                 [w for w in walk(item) if isinstance(w, Gtk.Image)])
@@ -365,8 +399,8 @@ class ActionsTest(PanelCase):
                          ['tab', 'right', 'below', 'here'])
         with mock.patch.object(self.panel, 'edit_session') as edit, \
                 mock.patch.object(self.panel, 'remove_session') as remove:
-            items[6].activate()
-            items[7].activate()
+            items[8].activate()
+            items[9].activate()
         edit.assert_called_once_with(self.session_['id'])
         remove.assert_called_once_with(self.session_['id'])
 
@@ -380,7 +414,7 @@ class ActionsTest(PanelCase):
         items = menu.get_children()
         self.assertEqual([texts(i)[0] for i in items], ['Db (1)', 'web (2)'])
         items[1].activate()
-        line = b'ssh -- example.com\n'
+        line = b'\x05\x15ssh -- example.com\n'
         self.assertEqual(
             [t.vte.typed for t in (first, second, third, alone)],
             [line, b'', line, b''])
@@ -401,11 +435,11 @@ class ActionsTest(PanelCase):
     def test_toolbar_edit_and_remove_use_the_selection(self):
         self.select()
         with mock.patch.object(self.panel, 'edit_session') as edit, \
-                mock.patch.object(self.panel, 'remove_session') as remove:
+                mock.patch.object(self.panel, 'remove_sessions') as remove:
             self.panel.edit_button.clicked()
             self.panel.remove_button.clicked()
         edit.assert_called_once_with(self.session_['id'])
-        remove.assert_called_once_with(self.session_['id'])
+        remove.assert_called_once_with([self.session_['id']])
 
     def test_invalid_arguments_are_reported(self):
         self.connect.side_effect = ValueError('No closing quotation')
@@ -426,7 +460,7 @@ class ActionsTest(PanelCase):
                                   return_value=row):
             event = mock.Mock(button=3, y=1)
             self.assertTrue(self.panel._on_button_press(None, event))
-        self.assertIs(self.panel.list.get_selected_row(), row)
+        self.assertEqual(self.panel.list.get_selected_rows(), [row])
         menu.popup_at_pointer.assert_called_once_with(event)
 
     def test_other_clicks_are_left_alone(self):
@@ -447,7 +481,7 @@ class ActionsTest(PanelCase):
             menu.assert_not_called()
             self.select()
             self.panel._on_popup_key(None)
-        menu.return_value.popup_at_pointer.assert_called_once_with(None)
+        menu.return_value.popup_at_widget.assert_called_once()
 
 
 if __name__ == '__main__':

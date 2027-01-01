@@ -3,7 +3,7 @@
 A Terminator plugin that attaches a sidebar to the main window, where SSH
 sessions are registered and opened.
 
-Requirements: Terminator 2.x (tested on 2.1.5), OpenSSH 8.4 or newer, libsecret
+Requirements: Terminator 2.x (tested on 2.1.5), OpenSSH 8.5 or newer, libsecret
 and a Secret Service provider (KeePassXC, gnome-keyring or KWallet).
 
 ## Installation
@@ -11,6 +11,8 @@ and a Secret Service provider (KeePassXC, gnome-keyring or KWallet).
 ```
 curl -fsSL https://raw.githubusercontent.com/andrewlinuxadmin/terminator-plugin-ssh-sidebar/refs/heads/main/install.sh | bash
 ```
+
+It installs the latest release.
 
 Or by hand, copy `ssh_sidebar.py` and the `ssh_sidebar_lib` folder to
 `~/.config/terminator/plugins/`, then enable **SSHSidebar** in
@@ -20,6 +22,9 @@ must be executable.
 ## Usage
 
 - **+** creates a session, the pencil edits it and the trash can removes it.
+  Removed sessions can be brought back (see *Removing and restoring*).
+- A selected folder can be renamed, deleted or have all its sessions connected
+  with the same buttons.
 - Double-click a session to connect in a new tab. Right-click it to connect in a
   split or in the current terminal.
 - *Connect in a group* (same menu) lists the Terminator groups and types the
@@ -30,22 +35,76 @@ must be executable.
   which re-reads the plugin without restarting Terminator.
 - The terminal context menu shows or hides the sidebar.
 
-Session names are unique (case and surrounding spaces are ignored).
+Session names are unique (case and surrounding spaces are ignored). The tab or
+split opened for a session shows its name.
+
+If the terminal you connect in (current terminal or group) is running a program,
+such as an editor or another `ssh`, you are asked first: the command would be
+typed into it.
+
+## Keyboard
+
+| Keys | Action |
+|---|---|
+| `Ctrl+Shift+B` | Show or hide the sidebar |
+| `Ctrl+Shift+H` | Show it and type in the search field |
+| `Down`, in the search field | Go into the list |
+| `Enter`, in the search field | Connect to the first result, which is selected |
+| `F2` / `Delete`, in the list | Edit or rename / remove what is selected |
+| Menu key or `Shift+F10`, in the list | Open the menu of the selected row |
+| `Esc`, in the search field | Clear it, then return to the terminal |
+
+The first two can be changed or removed in the preferences.
+
+A shortcut needs `Ctrl` with `Shift` or `Alt`, or a function key with `Ctrl`,
+and cannot be one Terminator already uses. If Terminator is
+later given the same keys, its binding wins.
+
+## Several sessions at once
+
+Select them with `Ctrl` or `Shift` and right-click to connect to all in splits,
+add them to the favorites, move them to a folder or remove them. Dragging one of
+the selected sessions moves all of them. More than eight connections are
+confirmed first.
+
+## Favorites, recent and duplicates
+
+*Add to favorites* (context menu) lists a session under **Favorites** at the top.
+**Recent** shows the last ones you connected to. *Duplicate…* opens a copy to
+adjust; saved passwords are not copied.
+
+## Removing and restoring
+
+A removed session goes to the trash, which keeps the last 100 (a single larger
+removal is kept whole), and its saved passwords are deleted from the keyring.
+*Restore removed sessions…* (gear menu) brings sessions back, without
+passwords, or deletes them for good. A folder deleted meanwhile returns with its
+settings. The preferences can delete for good those removed more than a number
+of days ago.
 
 ## Settings
 
 *Preferences > Plugins > SSHSidebar*:
 
-| Setting | Default | Meaning |
-|---|---|---|
-| Language | System default | Languages without a translation show English |
-| Open the sidebar when Terminator starts | on | Applies to windows opened from then on |
-| Keep only one folder open at a time | off | Turning it on leaves the first open folder |
+| Setting | Key in `ssh_sidebar.json` | Default | Meaning |
+|---|---|---|---|
+| Language | `language` | `"system"` | Languages without a translation show English |
+| Open the sidebar when Terminator starts | `open_on_start` | `true` | Applies to windows opened from then on |
+| Keep only one folder open at a time | `single_folder` | `false` | Turning it on leaves the first open folder |
+| Check the sessions file every | `refresh_interval` | `5` | Seconds; `0` never checks |
+| Sidebar font size | `font_size` | `0` | Points, 6 to 32; `0` is the system's |
+| Show recent sessions | `show_recent`, `recent_count` | `true`, `5` | The *Recent* list, 1 to 30 sessions |
+| Delete removed sessions for good after | `trash_purge`, `trash_days` | `false`, `30` | Done when Terminator starts and when the trash is used |
+| Sidebar position | `side` | `"left"` | `"left"` or `"right"` |
+| Show or hide the sidebar | `shortcut_toggle` | `"<Control><Shift>b"` | A Gtk accelerator; `""` is none |
+| Search a session | `shortcut_search` | `"<Control><Shift>h"` | The same |
+| Check for new versions | `check_updates` | `true` | When Terminator starts |
 
-They are stored in `~/.config/terminator/ssh_sidebar.json`:
+`width`, the sidebar's width in pixels, is saved when you drag its edge. Only the
+keys that differ from the default need to be in the file:
 
 ```json
-{"language": "system", "open_on_start": true}
+{"language": "pt_BR", "side": "right", "font_size": 12, "trash_purge": true}
 ```
 
 ## Passwords
@@ -102,7 +161,14 @@ Write a UTF-8 JSON file with this structure:
 }
 ```
 
-A plain list of sessions (`[{...}, {...}]`) is accepted too.
+A plain list of sessions (`[{...}, {...}]`) is accepted too. A `folders` list,
+`[{"name": "Servers", "defaults": {"user": "deploy"}}]`, gives defaults to
+folders that have none. They are shown before being applied; on the command
+line, folders that already exist only change with `--folder-defaults`.
+
+`config_format` is written by the export. Exports of 0.3.0 and older lack it and
+are recognized by having every field. Any other file without it is read as the
+current format.
 
 Only `name` and `host` are required. Omitted fields keep their default. Types
 must match exactly (for example, `port` is a string and `agent` is a boolean).
@@ -110,7 +176,7 @@ must match exactly (for example, `port` is a string and `agent` is a boolean).
 | Field | Type | ssh equivalent | Notes |
 |---|---|---|---|
 | `name` | string | | Required and unique |
-| `folder` | string | | Folder in the sidebar; empty for none |
+| `folder` | string | | Folder in the sidebar, `/` between levels; empty for none |
 | `description` | string | | Free text, several lines allowed |
 | `host` | string | destination | Required; no user, spaces or leading `-` |
 | `port` | string | `-p` | `"1"` to `"65535"` |
@@ -128,9 +194,12 @@ must match exactly (for example, `port` is a string and `agent` is a boolean).
 | `remote_forwards` | string | `-R` | Space separated |
 | `dynamic_forwards` | string | `-D` | Space separated |
 | `options` | list of strings | `-o` | Each one as `Key=value` |
-| `extra_args` | string | | Any other arguments |
+| `extra_args` | string | | Other options; a word that is not one is refused |
 | `remote_command` | string | | Runs with a terminal (`-t`), then disconnects |
 | `after_command` | string | | Runs after connecting and stays connected |
+| `profile` | string | | Terminator profile of the terminal it opens |
+| `color` | string | | `#rrggbb` mark in the list |
+| `favorite` | boolean | | Also listed under *Favorites* |
 
 Rules applied when importing:
 
@@ -138,13 +207,37 @@ Rules applied when importing:
 - Unknown fields (including `id`) are ignored.
 - For a repeated name you choose to replace or ignore. Replacing overwrites the
   whole session.
-- If the file has no password, the saved one is kept only when the destination
-  is unchanged (`host`, `user`, `port`, `identity`, `jump`, `options` and
-  `extra_args`).
+- If the file has no password, the saved one is kept only when the effective
+  destination is unchanged (`host`, `user`, `port`, `identity`, `jump`,
+  `options` and `extra_args`, with what the folders give).
 
-Only import files you trust: `options`, `extra_args`, `remote_command` and
-`after_command` can
-run commands when you connect.
+Options that would run programs on your computer (`ProxyCommand`,
+`LocalCommand`, `-F`, `-I` and the like) are shown before importing, and removed
+unless you keep them (`--allow-commands` on the command line). Still, only import
+files you trust: `remote_command` and `after_command` run on the server when you
+connect.
+
+The check is a list of what is known to be harmless. Anything else (an unknown
+`-o` option, `ControlPath`, `UserKnownHostsFile`, `StrictHostKeyChecking=no`
+and so on) is shown before it is imported, as is what lets the other side reach
+your computer (`x11`, `agent`, remote forwards, forwards listening on the
+network, `GatewayPorts`, `SendEnv`) and, for a session being replaced, a new
+command to run on the server. You can import without all of it. The command
+line removes what may run programs (unless `--allow-commands`) and warns about
+the rest.
+
+Reading another SSH configuration can run programs, so `import --ssh-config
+OTHER_FILE` needs `--allow-commands`.
+
+A `jump` host may not have spaces or shell characters, and an imported host,
+user or `HostName` may not have shell characters either.
+
+When a command has `'`, `\` or `!`, which shells quote differently, the line
+typed in the terminal is `askpass.py --run ID` instead of the `ssh` command.
+
+While `ssh_folders.json` is damaged, saved passwords are not handed to `ssh`,
+and connecting a session in a folder asks first: it would go without the
+folder's user, port or jump host.
 
 ## Mistakes in the sessions file
 
@@ -158,33 +251,73 @@ run commands when you connect.
 
 The sidebar says how many entries it ignored.
 
+The other files (folders, trash, recent and preferences) are also copied to
+`<name>.broken-<date>-*` before a damaged one is rewritten, and the sidebar
+names them. A file that is a symbolic link stays one.
+
 ## Session form
 
 Every field of the form explains itself when the pointer is over it or its label.
+An empty field shows what will be used, including what its folder gives, and a
+refused form takes the cursor to the field to correct.
 
 ## Folders and search
 
 - Create a folder with the folder button of the sidebar, then **drag** a session
   onto it (or onto a session inside it). Drop it on *No folder*, or below the
   list, to take it out. The context menu has *Move to folder* too.
+- Folders can contain folders: *New folder inside…*, or write the path with `/`
+  (`Production/Web`).
 - Click the folder icon, or double-click the name, to collapse or expand it.
-  Right-click a folder to add a session there, rename or delete it. Deleting a
-  folder keeps its sessions.
+  Right-click a folder to add a session there, connect to all of it in splits,
+  rename or delete it. What a deleted folder held goes to the folder above.
 - A session may have a description (*Connection* tab), shown when the pointer
   is over it.
-- The search field filters by name, user, host, port, folder and description; `Enter`
-  connects to the first result and `Esc` clears it.
+- The search field filters by name, user, host, port, folder and description.
 
-Folders have one level. The session keeps its folder in `ssh_servers.json`; the
-list of folders (with the empty ones) is in `ssh_folders.json`. Exports keep the
-folder of each session, but not empty folders. On the command line:
-`ssh-sidebar-cli.py add NAME HOST --folder Servers`.
+The session keeps its folder in `ssh_servers.json`; the list of folders (with
+the empty ones and their defaults) is in `ssh_folders.json`.
 
 The two buttons beside the search field open or close every folder. With *Keep
-only one folder open at a time* (in the plugin's preferences), opening a folder
-closes the others, and *Open all folders* is disabled.
+only one folder open at a time*, opening a folder closes the others, and *Open
+all folders* is disabled.
 
 A long list scrolls, also while you drag a session to its top or bottom edge.
+
+## Folder defaults
+
+*Folder defaults…* (right-click a folder) sets **user, port, key file, jump
+host, profile, color** and **`-o` options** for the sessions in it and in its
+subfolders.
+
+- A field left empty in a session takes the folder's value. The nearest folder
+  wins over the ones above it, and the session wins over every folder.
+- `-o` options **add up**. When the same option is set twice, the nearest one is
+  used: the session's, then the subfolder's, then the folder's. `IdentityFile`,
+  `CertificateFile`, `SendEnv` and the forwards are all kept, as `ssh` accepts
+  several.
+- A dedicated field and the matching option count as the same setting (`User`,
+  `Port`, and `ProxyJump` or `ProxyCommand` for the jump host).
+
+The session form shows what comes from which folder, what the session replaces,
+and the resulting command. The folder's window shows what it gets from the
+folders above. The list and the search use the effective user and port.
+
+`-p`, `-l`, `-J` and `-o` in *other ssh arguments* also win over folders.
+
+## Saved passwords and new destinations
+
+A saved password belongs to where it was typed for. When an edit, a move, a
+folder setting, renaming or deleting a folder changes where or how a session
+connects, the sidebar asks whether to **keep** or **forget** its password. The
+command line refuses the change until you add `--keep-password` or
+`--forget-password`. An import forgets it and says so.
+
+## Profile and color
+
+A session, or a folder, may have a Terminator **profile**, applied to the tab or
+split opened for it (not to the terminal you are already in, nor to a group), and
+a **color** mark in the list.
 
 ## Hosts from `~/.ssh/config`
 
@@ -206,6 +339,9 @@ and start unticked.
 
 Only the first name of a `Host` line with several is listed. A name that is
 already in the sidebar asks whether to replace or ignore it.
+
+`import --ssh-config OTHER_FILE` keeps `-F OTHER_FILE` in each session, so that
+the aliases resolve.
 
 ## Extra `-o` options
 
@@ -235,7 +371,7 @@ the current directory. The server needs `sh`.
 
 ## Command line
 
-Everything can be done without opening Terminator. To call it from anywhere, link it into your `PATH`:
+Sessions and folders can be managed without opening Terminator. To call it from anywhere, link it into your `PATH`:
 
 ```
 ln -s ~/.config/terminator/plugins/ssh_sidebar_lib/ssh-sidebar-cli.py ~/.local/bin/
@@ -248,10 +384,13 @@ ln -s ~/.config/terminator/plugins/ssh_sidebar_lib/ssh-sidebar-cli.py ~/.local/b
 | `connect NAME` | connect in this terminal |
 | `add NAME [user@]HOST [options]` | create a session |
 | `edit NAME [options]` | change only what is given (`--name`, `-H HOST`, `--no-compress`, `--forget-password`, …) |
-| `remove NAME [--yes]` | delete a session and its secrets |
-| `folder list\|show\|add\|rename\|remove` | manage folders; `show NAME` lists its sessions |
+| `duplicate NAME [NEW]` | copy a session, without its passwords |
+| `remove NAME [--yes] [--permanent]` | move a session to the trash (or not) and delete its secrets |
+| `trash list\|restore NAME\|delete NAME\|empty` | see, bring back or delete for good removed sessions |
+| `folder list\|show\|add\|rename\|remove` | manage folders; `show NAME` lists its sessions, subfolders included; `remove` asks before losing settings (`--yes`) |
+| `folder defaults NAME [-u -p -i -J -o …] [--clear]` | show or set what its sessions get |
 | `export [FILE] [--with-passwords]` | JSON to a file or standard output |
-| `import FILE [--replace] [--dry-run]` | import; same names are kept unless `--replace` |
+| `import FILE [--replace] [--folder-defaults] [--dry-run]` | import; same names are kept unless `--replace` |
 | `import --ssh-config [FILE]` | import the hosts of `~/.ssh/config` |
 | `completion SHELL` | completion script |
 
@@ -268,7 +407,8 @@ separated lines
 Passwords are never command line arguments: use `--ask-password`,
 `--ask-passphrase` or `--password-stdin`; they are stored in the keyring.
 Without
-arguments it shows the help. `--file` selects another sessions file. The open sidebar shows changes at its
+arguments it shows the help. `--file` selects another sessions file; folders,
+trash and recent are those beside it, shared by the files of that folder. The open sidebar shows changes at its
 next check of the file.
 
 ### Shell completion
@@ -296,7 +436,8 @@ default, keeps the system font size. It applies immediately.
 
 ## Automatic refresh
 
-The sidebar rereads `ssh_servers.json` when it changes. *Preferences > Plugins >
+The sidebar rereads `ssh_servers.json` and `ssh_folders.json` when they change. Writes are locked, so the
+sidebar and the command line do not undo each other. *Preferences > Plugins >
 SSHSidebar* sets how often it is checked, in seconds (default 5, `0` turns it
 off).
 
@@ -310,8 +451,10 @@ the sidebar is reloaded. The previous version is kept in
 `~/.config/terminator/ssh_sidebar_backup/`. Links and git checkouts are never
 overwritten.
 
-The update trusts the repository's releases: the download is made over HTTPS
-and checked for completeness and syntax, but it is not signed.
+The download is made over HTTPS and checked for completeness and syntax. If the
+installed plugin has a `release_signers` file, only a release signed with one of
+its keys is accepted; without it, as now, the repository's releases are trusted
+as they are.
 
 To publish a release, set `VERSION` in `ssh_sidebar_lib/version.py` and create a
 GitHub release tagged `v<VERSION>`.
@@ -334,10 +477,17 @@ To go back, close Terminator, rename the copies to the original names, delete
 
 Choose *Uninstall plugin…* in the sidebar's options menu and confirm. The plugin
 files are deleted and the plugin is disabled, without closing terminals. Your
-sessions (`ssh_servers.json`, `ssh_folders.json`), preferences (`ssh_sidebar.json`) and the passwords
+sessions (`ssh_servers.json`, `ssh_folders.json`), the recent list and the trash
+(`ssh_recent.json`, `ssh_trash.json`), preferences (`ssh_sidebar.json`) and the passwords
 in the keyring are kept, so a new install finds them again.
 
 ## Development
 
 Code layout, tests, translations, configuration versions and releases are in
 [CONTRIBUTING.md](https://github.com/andrewlinuxadmin/terminator-plugin-ssh-sidebar/blob/main/CONTRIBUTING.md).
+
+Only the `ssh` that the sidebar starts gets the saved secret: jump hosts ask in
+the terminal even when their user and address read the same. It is not handed
+over either while `ssh_folders.json` is empty, unreadable or has values that
+cannot be used. A `password` typed into `ssh_servers.json` is dropped at the
+next save.

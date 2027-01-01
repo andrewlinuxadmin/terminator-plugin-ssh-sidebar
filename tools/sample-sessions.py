@@ -3,6 +3,8 @@
 
 Example: tools/sample-sessions.py 10 200
 
+Some folders are created inside others, down to --depth levels.
+
 Everything goes through ssh-sidebar-cli.py. Only what this script created is
 removed, and only when you allow it. The hosts are under example.com.
 """
@@ -50,12 +52,20 @@ def progress(number, total, action, kind, name):
                                  kind, name), flush=True)
 
 
-def create(cli, folder_count, session_count, folders, sessions):
+def nested_name(name, number, folders, depth):
+    """Put the folder inside an earlier one, sometimes (the second always)."""
+    parents = [f for f in folders if f.count('/') + 1 < depth]
+    if parents and (number == 1 or random.random() < 0.5):
+        return random.choice(parents) + '/' + name
+    return name
+
+
+def create(cli, folder_count, session_count, folders, sessions, depth):
     """Add to the two lists what is created, so a failure loses nothing."""
     used = set()
     total = folder_count + session_count
     for number in range(folder_count):
-        name = random_name(used)
+        name = nested_name(random_name(used), number, folders, depth)
         if not cli('folder', 'add', name):
             return False
         folders.append(name)
@@ -88,9 +98,15 @@ def allowed():
 
 
 def remove(cli, folders, sessions):
-    """Sessions first; a folder keeps any session that is not ours."""
-    entries = [('session', name, ('remove', '-y')) for name in sessions]
-    entries += [('folder', name, ('folder', 'remove')) for name in folders]
+    """Sessions first; a folder keeps any session that is not ours.
+
+    They do not go to the trash, which would push out what you removed.
+    """
+    entries = [('session', name, ('remove', '-y', '--permanent'))
+               for name in sessions]
+    # Those inside before those around them
+    entries += [('folder', name, ('folder', 'remove'))
+                for name in reversed(folders)]
     failed = 0
     for number, (kind, name, command) in enumerate(entries, 1):
         ok = cli(*command, name)
@@ -113,13 +129,16 @@ def main(argv=None):
     parser.add_argument('folders', type=count, help='number of folders')
     parser.add_argument('sessions', type=count,
                         help='total of sessions, spread over the folders')
+    parser.add_argument('--depth', type=count, default=3,
+                        help='levels of folders (default: 3; 1 is none inside)')
     parser.add_argument('--file', help='sessions file (default: your own)')
     args = parser.parse_args(argv)
     cli = Cli(args.file)
     folders, sessions = [], []
     complete = False
     try:
-        complete = create(cli, args.folders, args.sessions, folders, sessions)
+        complete = create(cli, args.folders, args.sessions, folders, sessions,
+                          args.depth)
     except KeyboardInterrupt:
         print()
     print('Created %d folders and %d sessions, named test-*.'

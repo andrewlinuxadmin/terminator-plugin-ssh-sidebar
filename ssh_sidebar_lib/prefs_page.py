@@ -10,7 +10,7 @@ from gi.repository import GLib, Gtk
 from terminatorlib.prefseditor import PrefsEditor
 from terminatorlib.util import err
 
-from ssh_sidebar_lib import i18n, settings
+from ssh_sidebar_lib import i18n, settings, shortcuts
 from ssh_sidebar_lib.i18n import tr
 from ssh_sidebar_lib.version import VERSION
 
@@ -33,6 +33,10 @@ def build(values, on_change):
 
     page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
     page.set_border_width(16)
+    note = Gtk.Label(label=tr('prefs_saved_now'), xalign=0)
+    note.set_line_wrap(True)
+    page.pack_start(note, False, False, 0)
+
     row = Gtk.Box(spacing=10)
     row.pack_start(Gtk.Label(label=tr('language')), False, False, 0)
     row.pack_start(combo, True, True, 0)
@@ -76,6 +80,61 @@ def build(values, on_change):
         'single_folder', check.get_active()))
     page.pack_start(single, False, False, 0)
 
+    def switched_number(flag, number, label, unit, maximum):
+        """A check box and the number that only matters when it is on."""
+        check = Gtk.CheckButton(label=tr(label), active=values[flag])
+        spin = Gtk.SpinButton.new_with_range(1, maximum, 1)
+        spin.set_value(values[number])
+        spin.set_sensitive(values[flag])
+
+        def toggled(button):
+            spin.set_sensitive(button.get_active())
+            on_change(flag, button.get_active())
+
+        check.connect('toggled', toggled)
+        spin.connect('value-changed', lambda widget: on_change(
+            number, widget.get_value_as_int()))
+        line = Gtk.Box(spacing=10)
+        line.pack_start(check, False, False, 0)
+        line.pack_start(spin, False, False, 0)
+        if unit:
+            line.pack_start(Gtk.Label(label=tr(unit)), False, False, 0)
+        page.pack_start(line, False, False, 0)
+        return check, spin
+
+    show_recent, recent_count = switched_number(
+        'show_recent', 'recent_count', 'show_recent', None,
+        settings.MAX_RECENT)
+    trash_purge, trash_days = switched_number(
+        'trash_purge', 'trash_days', 'trash_purge', 'days', settings.MAX_DAYS)
+
+    def labelled(label, widget):
+        line = Gtk.Box(spacing=10)
+        line.pack_start(Gtk.Label(label=tr(label)), False, False, 0)
+        line.pack_start(widget, False, False, 0)
+        page.pack_start(line, False, False, 0)
+        return widget
+
+    side = Gtk.ComboBoxText()
+    side.append('left', tr('side_left'))
+    side.append('right', tr('side_right'))
+    side.set_active_id(values['side'])
+    side.connect('changed', lambda box: on_change('side', box.get_active_id()))
+    labelled('side', side)
+    current = {key: values[key]
+               for key in ('shortcut_toggle', 'shortcut_search')}
+
+    def shortcut(key):
+        def changed(text):
+            current[key] = text
+            on_change(key, text)
+
+        others = [lambda other=other: current[other]
+                  for other in current if other != key]
+        return labelled(key, shortcuts.field(values[key], changed, others))
+
+    keys = {key: shortcut(key) for key in current}
+
     updates = Gtk.CheckButton(label=tr('check_updates'),
                               active=values['check_updates'])
     updates.connect('toggled', lambda check: on_change(
@@ -90,6 +149,11 @@ def build(values, on_change):
     page.check_updates = updates
     page.font_size = font
     page.single_folder = single
+    page.side = side
+    page.shortcut_toggle = keys['shortcut_toggle']
+    page.shortcut_search = keys['shortcut_search']
+    page.show_recent, page.recent_count = show_recent, recent_count
+    page.trash_purge, page.trash_days = trash_purge, trash_days
     page.show_all()
     return page
 

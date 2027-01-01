@@ -59,6 +59,30 @@ def _folders(path):
         return []
 
 
+def _profiles(path):
+    """The profile names of Terminator's configuration, read without Gtk."""
+    found, inside = [], False
+    try:
+        with open(os.path.join(os.path.dirname(path), 'config'),
+                  encoding='utf-8', errors='replace') as handle:
+            for line in handle:
+                text = line.strip()
+                if text.startswith('[') and not text.startswith('[['):
+                    inside = text == '[profiles]'
+                elif inside and text.startswith('[[') \
+                        and not text.startswith('[[['):
+                    found.append((text.strip('[]'), 'profile'))
+    except OSError:
+        pass
+    return found
+
+
+def _trashed(path):
+    from ssh_sidebar_lib import store, trash
+    return [(e['session']['name'], store.address(e['session']))
+            for e in trash.load(path)]
+
+
 def _hosts():
     from ssh_sidebar_lib import sshconfig
     try:
@@ -78,14 +102,18 @@ def _values(action, command, path):
     dest = action.dest
     if dest in ('file', 'identity', 'input', 'output'):
         return FILES
+    if dest == 'profile':
+        return _profiles(path)
     if dest == 'folder':
         return _folders(path)
+    if dest == 'trashed':
+        return _trashed(path)
     if dest == 'options':
         return [(key + '=', 'ssh option') for key in SSH_OPTIONS]
     if dest in ('destination', 'jump'):
         return _hosts()
     if dest == 'session' or (dest == 'name' and command in (
-            'show', 'connect', 'remove')):
+            'show', 'connect', 'remove', 'duplicate')):
         return _sessions(path)
     return []
 
@@ -162,18 +190,55 @@ def answer(words, parser, path):
 
 BASH = r'''# bash completion of the SSH sidebar command line
 _ssh_sidebar_complete() {
-    local out value
+    local out value i cur prefix words=()
     COMPREPLY=()
-    out=$(@SCRIPT@ __complete -- "${COMP_WORDS[@]:1:COMP_CWORD}" 2>/dev/null) || return
+    # bash splits at ":"; put the names together again
+    for ((i = 1; i <= COMP_CWORD; i++)); do
+        cur=${COMP_WORDS[i]}
+        if ((${#words[@]})) && [[ $cur == : || ${COMP_WORDS[i-1]} == : ]]; then
+            words[${#words[@]}-1]+=$cur
+        else
+            words+=("$cur")
+        fi
+    done
+    cur=${words[${#words[@]}-1]}
+    # Inside quotes the value goes as it is: readline closes them
+    local quoted=
+    if [[ $cur == [\"\']* ]]; then
+        quoted=${cur:0:1}
+        cur=${cur:1}
+        words[${#words[@]}-1]=$cur
+    fi
+    prefix=
+    [[ $cur == *:* && $COMP_WORDBREAKS == *:* ]] && prefix=${cur%"${cur##*:}"}
+    out=$(@SCRIPT@ __complete -- "${words[@]}" 2>/dev/null) || return
     if [[ $out == __files__ ]]; then
         compopt -o default
         return
     fi
     while IFS=$'\t' read -r value _; do
         [[ -n $value ]] || continue
-        value=$(printf '%q' "$value")
         [[ $value == *= ]] && compopt -o nospace
-        COMPREPLY+=("$value")
+        if [[ $quoted ]]; then
+            value=${value#"$prefix"}
+            # A name must never run: "$(...)" acts inside double quotes
+            if [[ $quoted == '"' ]]; then
+                [[ $value == *!* ]] && continue  # history expansion
+                local special='\$`"'
+                local i escaped=
+                for ((i = 0; i < ${#value}; i++)); do
+                    [[ $special == *"${value:i:1}"* ]] && escaped+='\'
+                    escaped+=${value:i:1}
+                done
+                value=$escaped
+            else
+                value=${value//\'/\'\\\'\'}
+            fi
+            COMPREPLY+=("$value")
+        else
+            value=$(printf '%q' "$value")
+            COMPREPLY+=("${value#"$(printf '%q' "$prefix")"}")
+        fi
     done <<< "$out"
 }
 # The paths too: bash does not always find the name inside a path typed with ~
@@ -229,7 +294,7 @@ def "nu-complete ssh-sidebar-cli" [context: string] {
         let parts = ($line | split row "\t")
         let value = ($parts | get 0)
         {
-            value: (if ($value | str contains " ") { $'"($value)"' } else { $value })
+            value: (if ($value =~ '^[\w./:=@-]+$') { $value } else { $value | to nuon })
             description: ($parts | get --optional 1 | default "")
         }
     }
@@ -247,7 +312,8 @@ Register-ArgumentCompleter -Native -CommandName ssh-sidebar-cli.py, ssh-sidebar-
         $value, $text = $_ -split "`t", 2
         if ($value -eq '__files__') { return }
         if (-not $text) { $text = $value }
-        $typed = if ($value -match '\s') { "'" + $value.Replace("'", "''") + "'" } else { $value }
+        # PowerShell takes typographic quotes as quotes too
+        $typed = if ($value -notmatch '^[\w./:=@-]+$') { "'" + [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($value) + "'" } else { $value }
         [System.Management.Automation.CompletionResult]::new($typed, $value, 'ParameterValue', $text)
     }
 }

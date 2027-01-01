@@ -24,14 +24,14 @@ from terminatorlib.util import err, get_config_dir
 from terminatorlib.window import Window
 
 from ssh_sidebar_lib import folders, fonts, i18n, icons, install, migrate, prefs_page
-from ssh_sidebar_lib import settings
-from ssh_sidebar_lib import transfer_ui, uninstall, update_ui
+from ssh_sidebar_lib import recent, settings, shortcuts
+from ssh_sidebar_lib import transfer_ui, trash, uninstall, update_ui
 from ssh_sidebar_lib.dialog import show_error
 from ssh_sidebar_lib.i18n import tr
 from ssh_sidebar_lib.panel import SessionPanel, data_file, refresh_all
-from ssh_sidebar_lib.watcher import FileWatcher
+from ssh_sidebar_lib.watcher import FileWatcher, signature
 
-SIDEBAR_WIDTH = 220
+SAVE_WIDTH_AFTER = 600  # ms without dragging
 UPDATE_DELAY = 5  # seconds after start, to stay out of the way
 # The file Terminator loads; it only imports SSHSidebar from here
 MAIN_FILE = os.path.join(os.path.dirname(os.path.dirname(
@@ -44,6 +44,7 @@ _enabled = False
 _css = None
 _watcher = None
 _update_checked = False
+_cache = None  # of the preferences, see _cached_settings
 
 # Terminator's window is transparent: whatever does not paint its own
 # background shows what is behind it. Only the sidebar and the separator are
@@ -72,7 +73,7 @@ def _load_css(window):
 def _build_sidebar(window):
     fonts.apply(window.get_screen(), _settings()['font_size'])
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-    box.set_size_request(SIDEBAR_WIDTH, -1)
+    box.set_size_request(settings.MIN_WIDTH, -1)
     box.get_style_context().add_class('ssh-sidebar')
 
     header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -82,7 +83,11 @@ def _build_sidebar(window):
 
     close = icons.button('close', Gtk.IconSize.MENU)
     close.set_relief(Gtk.ReliefStyle.NONE)
-    close.set_tooltip_text(tr('hide_tooltip'))
+    keys = shortcuts.label(
+        settings.load(get_config_dir())['shortcut_toggle'])
+    close.set_tooltip_text(
+        '%s (%s)' % (tr('hide_tooltip'), keys) if keys else tr('hide_tooltip'))
+    close.get_accessible().set_name(tr('hide_tooltip'))
     close.connect('clicked', lambda _button: _set_visible(window, False))
     header.pack_end(close, False, False, 0)
 
@@ -107,10 +112,115 @@ def _paned(window):
     return getattr(window, '_ssh_paned', None)
 
 
+def _sidebar(paned):
+    return paned.get_child2() if paned.ssh_right else paned.get_child1()
+
+
+def _content(paned):
+    return paned.get_child1() if paned.ssh_right else paned.get_child2()
+
+
+def _pack_sidebar(paned, box):
+    (paned.pack2 if paned.ssh_right else paned.pack1)(box, False, False)
+
+
+def _pack_content(paned, child):
+    (paned.pack1 if paned.ssh_right else paned.pack2)(child, True, False)
+
+
 def _set_visible(window, visible):
     paned = _paned(window)
     if paned:
-        paned.get_child1().set_visible(visible)
+        _sidebar(paned).set_visible(visible)
+
+
+def _position_for(paned, width):
+    """The separator's position that gives the sidebar this width."""
+    if not paned.ssh_right:
+        return width
+    handle = paned.get_handle_window()
+    return max(paned.get_allocated_width() - width
+               - (handle.get_width() if handle else 1), 0)
+
+
+def _keep_width(paned):
+    """Give the sidebar the saved width, and save the one it is dragged to."""
+    state = {'placed': False, 'timer': None}
+
+    def place():
+        if paned.get_allocated_width() > 1:
+            paned.set_position(_position_for(paned, _settings()['width']))
+            state['placed'] = True
+        return False
+
+    def allocated(*_args):
+        if not state['placed']:
+            GLib.idle_add(place)
+
+    def save():
+        state['timer'] = None
+        box = _sidebar(paned) if paned.get_parent() else None
+        if box and box.get_visible():
+            width = box.get_allocated_width()
+            if width != _settings()['width'] and \
+                    settings.MIN_WIDTH <= width <= settings.MAX_WIDTH:
+                _save_setting('width', width)
+        return False
+
+    def moved(*_args):
+        if state['placed']:
+            if state['timer']:
+                GLib.source_remove(state['timer'])
+            state['timer'] = GLib.timeout_add(SAVE_WIDTH_AFTER, save)
+
+    def destroyed(*_args):
+        if state['timer']:
+            GLib.source_remove(state['timer'])
+            state['timer'] = None
+
+    paned.connect('size-allocate', allocated)
+    paned.connect('notify::position', moved)
+    paned.connect('destroy', destroyed)
+
+
+def _focus_terminal(window):
+    terminal = Terminator().last_focused_term
+    visible = list(window.get_visible_terminals())
+    if visible:
+        (terminal if terminal in visible else visible[0]).grab_focus()
+
+
+def _on_key(window, event):
+    """The shortcuts; keys they do not use go on to the terminal."""
+    paned = _paned(window)
+    if not paned:
+        return False
+    values = _cached_settings()
+    box = _sidebar(paned)
+    if shortcuts.taken_by_terminator(*shortcuts.pressed(event)):
+        return False  # Terminator's bindings come first
+    if shortcuts.matches(event, values['shortcut_toggle']):
+        box.set_visible(not box.get_visible())
+        if not box.get_visible():
+            _focus_terminal(window)
+        return True
+    if shortcuts.matches(event, values['shortcut_search']):
+        box.set_visible(True)
+        window._ssh_panel.search.grab_focus()
+        return True
+    return False
+
+
+def _move_sidebars():
+    """Attach again, on the side now chosen."""
+    for window in Terminator().windows:
+        paned = _paned(window)
+        if paned:
+            visible = _sidebar(paned).get_visible()
+            _detach(window)
+            _attach(window)
+            _set_visible(window, visible)
+    return False
 
 
 def _rebuild_sidebars():
@@ -119,10 +229,10 @@ def _rebuild_sidebars():
         paned = _paned(window)
         if not paned:
             continue
-        old = paned.get_child1()
+        old = _sidebar(paned)
         visible, position = old.get_visible(), paned.get_position()
         old.destroy()
-        paned.pack1(_build_sidebar(window), False, False)
+        _pack_sidebar(paned, _build_sidebar(window))
         paned.set_position(position)
         _set_visible(window, visible)
     return False
@@ -171,6 +281,16 @@ def _settings():
     return settings.load(get_config_dir())
 
 
+def _cached_settings():
+    """_settings() for every key typed: read again only if the file changed."""
+    global _cache
+    path = os.path.join(get_config_dir(), settings.FILE)
+    seen = path, signature(path)
+    if not _cache or _cache[0] != seen:
+        _cache = seen, _settings()
+    return _cache[1]
+
+
 def _save_setting(key, value):
     try:
         if key == 'language':
@@ -186,6 +306,10 @@ def _save_setting(key, value):
         _watch_sessions()
     elif key == 'single_folder':
         _apply_single_folder(value)
+    elif key in ('show_recent', 'recent_count'):
+        refresh_all()
+    elif key == 'side':
+        GLib.idle_add(_move_sidebars)
     elif key == 'font_size':
         fonts.apply(Gdk.Screen.get_default(), value)
 
@@ -203,7 +327,10 @@ def _watch_sessions():
     """Keep one timer that rereads the sessions file when it changes."""
     global _watcher
     if not _watcher:
-        _watcher = FileWatcher(data_file(), refresh_all)
+        _watcher = FileWatcher(data_file(), refresh_all,
+                               folders.path_for(data_file()),
+                               os.path.join(os.path.dirname(data_file()),
+                                            recent.FILE))
     _watcher.set_interval(_settings()['refresh_interval'])
 
 
@@ -246,7 +373,9 @@ def _new_paned(window):
     _load_css(window)
     paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
     paned.get_style_context().add_class('ssh-paned')
-    paned.pack1(_build_sidebar(window), False, False)
+    paned.ssh_right = _settings()['side'] == 'right'
+    _pack_sidebar(paned, _build_sidebar(window))
+    _keep_width(paned)
     paned.show()
     return paned
 
@@ -258,14 +387,15 @@ def _attach(window):
     child = Gtk.Bin.get_child(window)
     paned = _new_paned(window)
     if not _settings()['open_on_start']:
-        paned.get_child1().set_visible(False)
+        _sidebar(paned).set_visible(False)
     if child:
         focus = window.get_focus()
         _original['remove_gtk'](window, child)
-        paned.pack2(child, True, False)
+        _pack_content(paned, child)
         _adopt(window, child)
     _original['add_gtk'](window, paned)
     window._ssh_paned = paned
+    window._ssh_keys = window.connect('key-press-event', _on_key)
     if child and focus:
         focus.grab_focus()
 
@@ -275,12 +405,15 @@ def _detach(window):
     paned = _paned(window)
     if not paned:
         return
-    child = paned.get_child2()
+    child = _content(paned)
     focus = window.get_focus()
     if child:
         paned.remove(child)
         _release(child)
     _original['remove_gtk'](window, paned)
+    if getattr(window, '_ssh_keys', None):
+        window.disconnect(window._ssh_keys)
+        window._ssh_keys = None
     window._ssh_paned = None
     window._ssh_panel = None
     if child:
@@ -292,7 +425,7 @@ def _detach(window):
 
 def _window_get_child(window):
     paned = _paned(window)
-    return paned.get_child2() if paned else Gtk.Bin.get_child(window)
+    return _content(paned) if paned else Gtk.Bin.get_child(window)
 
 
 def _window_add(window, widget, metadata=None):
@@ -305,7 +438,7 @@ def _window_add(window, widget, metadata=None):
     # The original Window.add calls Gtk.Window.add(self, widget) and then connects
     # the signals. Only that call is redirected into the Paned.
     def add_to_paned(_window, child):
-        paned.pack2(child, True, False)
+        _pack_content(paned, child)
         _adopt(window, child)
 
     had_own = 'add' in Gtk.Window.__dict__
@@ -322,7 +455,7 @@ def _window_add(window, widget, metadata=None):
 
 def _window_remove(window, widget):
     paned = _paned(window)
-    if not paned or paned.get_child2() is not widget:
+    if not paned or _content(paned) is not widget:
         return _original['remove'](window, widget)
     paned.remove(widget)
     _release(widget)
@@ -451,8 +584,7 @@ def _reload():
     for window in Terminator().windows:
         paned = _paned(window)
         if paned:
-            layout.append((window, paned.get_child1().get_visible(),
-                           paned.get_position()))
+            layout.append((window, _sidebar(paned).get_visible()))
             _detach(window)
     _enabled = False
     _stop_watching()
@@ -470,11 +602,8 @@ def _reload():
     registry.available_plugins['SSHSidebar'] = module.SSHSidebar
     registry.instances['SSHSidebar'] = module.SSHSidebar()
     module._attach_open_windows()
-    for window, visible, position in layout:
-        paned = module._paned(window)
-        if paned:
-            paned.set_position(position)
-            module._set_visible(window, visible)
+    for window, visible in layout:
+        module._set_visible(window, visible)
     return False
 
 
@@ -492,6 +621,7 @@ class SSHSidebar(plugin.MenuItem):
         _enabled = True
         install.make_executable(install.plugins_folder())
         _watch_sessions()
+        trash.purge(data_file())
         _check_updates_once()
         GLib.idle_add(_attach_open_windows)
 
@@ -499,7 +629,7 @@ class SSHSidebar(plugin.MenuItem):
         window = terminal.get_toplevel()
         paned = _paned(window)
         item = Gtk.CheckMenuItem.new_with_label(tr('menu_toggle'))
-        item.set_active(bool(paned and paned.get_child1().get_visible()))
+        item.set_active(bool(paned and _sidebar(paned).get_visible()))
         item.connect('toggled',
                      lambda check: _set_visible(window, check.get_active()))
         menuitems.append(item)

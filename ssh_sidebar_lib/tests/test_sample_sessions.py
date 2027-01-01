@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 import helpers
-from ssh_sidebar_lib import folders, store
+from ssh_sidebar_lib import folders, store, trash
 
 SCRIPT = os.path.join(helpers.PLUGINS, 'tools', 'sample-sessions.py')
 
@@ -38,6 +38,30 @@ class SampleSessions(helpers.TestCase):
         self.assertEqual([s['name'] for s in store.load(data)], ['mine'])
         self.assertEqual([f['name'] for f in
                           folders.load(data, store.load(data))], ['Own'])
+
+    def test_nested_folders(self):
+        spec = importlib.util.spec_from_file_location('sample', SCRIPT)
+        sample = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sample)
+        data = os.path.join(self.folder, 'ssh_servers.json')
+        seen = []
+
+        def answer(_prompt):
+            seen.extend(f['name'] for f in
+                        folders.load(data, store.load(data)))
+            seen.append(sorted(s['folder'] for s in store.load(data)))
+            return 'y'
+
+        with mock.patch('builtins.input', answer), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(sample.main(
+                ['6', '6', '--depth', '2', '--file', data]), 0)
+        names, used = seen[:-1], seen[-1]
+        self.assertEqual((len(names), sorted(names)), (6, used))
+        self.assertEqual(max(n.count('/') for n in names), 1)
+        self.assertEqual(store.load(data), [])
+        self.assertEqual(folders.load(data, []), [])
+        self.assertEqual(trash.load(data), [])
 
 
 if __name__ == '__main__':

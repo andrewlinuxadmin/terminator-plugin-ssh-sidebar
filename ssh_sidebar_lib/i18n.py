@@ -112,10 +112,16 @@ def save(config_dir, choice):
     use(choice)
 
 
+RTL = ('ar',)
+
+
 def tr(key, **values):
     text = _catalog(current()).get(key) or _catalog(BASE).get(key, key)
     if not values:
         return text
+    if current() in RTL:  # keep a name or a path in one piece, in its order
+        values = {k: v if isinstance(v, int) else '\u2068%s\u2069' % v
+                  for k, v in values.items()}
     try:
         return text.format(**values)
     except (KeyError, IndexError, ValueError):  # wrong {placeholder}

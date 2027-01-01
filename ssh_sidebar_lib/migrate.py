@@ -22,11 +22,36 @@ import shutil
 from ssh_sidebar_lib import store
 from ssh_sidebar_lib.version import VERSION
 
-FORMAT = 1
+FORMAT = 2
 STATE = 'ssh_sidebar_format.json'
 FILES = ('ssh_servers.json', 'ssh_folders.json', 'ssh_sidebar.json')
 LAST_UNRECORDED = '0.3.0'  # releases up to here did not write STATE
-STEPS = {}  # {new format: function(documents)}
+
+
+def _to_2(documents):
+    """"/" now separates folder levels: it leaves the names that had it."""
+    found = [(entry, field)
+             for file_name, field in (('ssh_servers.json', 'folder'),
+                                      ('ssh_folders.json', 'name'))
+             if isinstance(documents.get(file_name), list)
+             for entry in documents[file_name]
+             if isinstance(entry, dict) and isinstance(entry.get(field), str)]
+    taken = {e[f].strip().casefold() for e, f in found if '/' not in e[f]}
+    renamed = {}
+    for entry, field in found:
+        old = entry[field].strip().casefold()
+        if '/' not in old:
+            continue
+        if old not in renamed:
+            new = entry[field].strip().replace('/', '-')
+            while new.casefold() in taken:
+                new += ' (2)'
+            taken.add(new.casefold())
+            renamed[old] = new
+        entry[field] = renamed[old]
+
+
+STEPS = {2: _to_2}  # {new format: function(documents)}
 
 
 class UpgradeError(Exception):
@@ -80,6 +105,22 @@ def _same(target, folder, name):
         return one.read() == other.read()
 
 
+def _is_new(folder):
+    """Do the files have what only format 2 writes?"""
+    for name, keys in (('ssh_servers.json', ('profile', 'color', 'favorite')),
+                       ('ssh_folders.json', ('defaults',))):
+        try:
+            with open(os.path.join(folder, name), encoding='utf-8') as handle:
+                entries = json.load(handle)
+        except (OSError, ValueError, RecursionError):
+            continue
+        if isinstance(entries, list) and any(
+                isinstance(e, dict) and any(k in e for k in keys)
+                for e in entries):
+            return True
+    return False
+
+
 def convert(documents, since, steps=None, current=None):
     """Apply to the documents the steps after the format "since"."""
     steps = STEPS if steps is None else steps
@@ -106,6 +147,11 @@ def upgrade(folder, steps=None, current=None, version=VERSION):
             record(current, version)
             return Result()
         state = 1, LAST_UNRECORDED
+        # The record was lost or not copied along: converting data that already
+        # has the new form would flatten its folders
+        if os.path.exists(os.path.join(folder, STATE)) or _is_new(folder):
+            state = current, version
+            record(current, version)
     since, used_by = state
 
     if since > current:  # an older plugin over newer files: only protect them

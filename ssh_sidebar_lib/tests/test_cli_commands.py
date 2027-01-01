@@ -196,7 +196,7 @@ class Changing(Base):
         config = os.path.join(self.folder, 'config')
         with open(config, 'w') as handle:
             handle.write('Host db\n HostName x\nHost new\n HostName n\n')
-        self.run_cli('import', '--ssh-config', config)
+        self.run_cli('import', '--ssh-config', config, '--allow-commands')
         self.assertEqual(self.saved('new')['host'], 'new')
         self.assertEqual(self.saved('db')['host'], 'db.lan')
 

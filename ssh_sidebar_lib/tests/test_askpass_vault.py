@@ -67,7 +67,8 @@ class Askpass(helpers.TestCase):
         self.session_id = session['id']
         self.patch(mock.patch.dict(os.environ, {
             'SSH_SIDEBAR_FILE': data, 'SSH_SIDEBAR_SESSION': session['id'],
-            'XDG_RUNTIME_DIR': self.folder, 'LANG': 'C'}))
+            'XDG_RUNTIME_DIR': self.folder, 'LANG': 'C',
+            'SSH_SIDEBAR_PID': str(os.getppid())}))  # as if ssh ran us
         os.environ.pop('SSH_ASKPASS_PROMPT', None)
         self.patch(ssh_g())
         self.lookup = self.patch(

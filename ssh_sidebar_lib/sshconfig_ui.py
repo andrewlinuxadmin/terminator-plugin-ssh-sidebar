@@ -4,7 +4,8 @@ import os
 
 from gi.repository import Gtk
 
-from ssh_sidebar_lib import sshconfig, store, transfer, vault
+from ssh_sidebar_lib import background, sshconfig, store, transfer, trash_ui
+from ssh_sidebar_lib import vault
 from ssh_sidebar_lib.dialog import show_error
 from ssh_sidebar_lib.i18n import tr
 from ssh_sidebar_lib.panel import data_file, refresh_all
@@ -44,6 +45,8 @@ def choose(window, hosts, left_out, existing=()):
         check = Gtk.CheckButton(label=label, active=alias not in existing)
         listed.pack_start(check, False, False, 0)
         checks.append((alias, check))
+    area.pack_start(trash_ui.select_buttons([c for _a, c in checks]),
+                    False, False, 0)
     area.pack_start(_scrolled(listed, 200), True, True, 0)
 
     if left_out:
@@ -55,6 +58,9 @@ def choose(window, hosts, left_out, existing=()):
         expander.add(_scrolled(details, 100))
         area.pack_start(expander, False, False, 0)
     area.show_all()
+    trash_ui.need_ticks(dialog, [check for _alias, check in checks],
+                        (Gtk.ResponseType.OK,))
+    dialog.get_widget_for_response(Gtk.ResponseType.CANCEL).grab_focus()
 
     chosen = None
     if dialog.run() == Gtk.ResponseType.OK:
@@ -66,7 +72,8 @@ def choose(window, hosts, left_out, existing=()):
 def import_ssh_config(window, resolver, message, path=None):
     """resolver(window) and message(...) are the ones of the file import."""
     try:
-        hosts, left_out = sshconfig.scan(path)
+        hosts, left_out = background.run(lambda: sshconfig.scan(path),
+                                         getattr(window, '_ssh_panel', None))
     except OSError as ex:
         show_error(window, tr('sshc_title'), str(ex))
         return
@@ -85,7 +92,7 @@ def import_ssh_config(window, resolver, message, path=None):
         return
     try:
         planned = transfer.plan(store.load(data_file()),
-                                sshconfig.items(chosen), resolver(window))
+                                sshconfig.items(chosen, path), resolver(window))
         if planned is None:
             return
         actions, ignored = planned

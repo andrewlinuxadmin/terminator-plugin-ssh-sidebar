@@ -7,7 +7,7 @@ from unittest import mock
 
 import helpers
 from helpers import GtkTestCase, texts
-from ssh_sidebar_lib import i18n, store, transfer
+from ssh_sidebar_lib import files, i18n, store, transfer
 
 if helpers.has_display():
     from ssh_sidebar_lib import panel
@@ -125,7 +125,7 @@ class BadFormatting(FileCase):
 
     def test_no_copy_means_no_overwrite(self):
         self.put('{')
-        with mock.patch.object(store, '_keep_copy', side_effect=OSError), \
+        with mock.patch.object(files, 'keep_copy', side_effect=OSError), \
                 self.assertRaises(OSError):
             store.save(self.file, [])
         self.assertEqual(self.text(), '{')
