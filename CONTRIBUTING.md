@@ -1,7 +1,7 @@
 # Developing the SSH sidebar
 
 Everything needed to change the plugin. How to use it is in the
-[plugin documentation](ssh_sidebar_lib/README.md).
+[plugin documentation](docs/USAGE.md).
 
 ## Getting started
 
@@ -18,7 +18,7 @@ To try your changes, copy them over the installed plugin and use **Reload SSH
 sidebar** in the gear menu (or restart Terminator):
 
 ```
-cp -r ssh_sidebar.py ssh_sidebar_lib ~/.config/terminator/plugins/
+cp -r plugin/. ~/.config/terminator/plugins/
 ```
 
 `cp` does not delete: after renaming or removing a file, remove the old one from
@@ -28,53 +28,59 @@ the installed copy.
 
 | Path | Contents |
 |---|---|
-| `ssh_sidebar.py` | What Terminator loads; only imports the plugin. Keep it tiny |
-| `ssh_sidebar_lib/` | The plugin, its translations, icons and tests |
-| `install.sh` | Installs or updates from the latest release |
-| `test.sh` | Runs the tests against a Terminator release |
-| `docs/screenshots/` | Images of the README |
-| `tools/` | Helpers for development |
+| `plugin/` | The plugin: all that is installed and updated |
+| `plugin/ssh_sidebar.py` | What Terminator loads; only imports the plugin. Keep it tiny |
+| `plugin/ssh_sidebar_lib/` | Its code, translations and icons |
+| `tests/` | Tests |
+| `tools/` | Release and sample data scripts |
+| `docs/` | [Usage](docs/USAGE.md) and screenshots |
+| `test.sh`, `install.sh` | Run the tests; install the plugin |
 
-Only `ssh_sidebar.py` and `ssh_sidebar_lib/` are installed.
+Nothing used only for development goes inside `plugin/`: a test checks it. The
+installer and the updater take only `plugin/ssh_sidebar.py` and
+`plugin/ssh_sidebar_lib/`.
 
-### Modules
+In the library, `ui/` holds the interface and is the only place that may load
+Gtk or Terminator, which another test checks. What the command line and
+`askpass.py` use stays outside it.
+
+### Modules of `ssh_sidebar_lib/`
 
 | File | Contents |
 |---|---|
-| `sidebar.py` | The plugin: attaches the sidebar to the window, menus, reload |
-| `panel.py` | Session list and context menu |
-| `connect.py` | Opens sessions in terminals |
+| `ui/sidebar.py` | The plugin: attaches the sidebar to the window, menus, reload |
+| `ui/panel.py` | Session list and context menu |
+| `ui/connect.py` | Opens sessions in terminals |
 | `destination.py` | Where a saved password would be sent |
 | `files.py` | Safe writing of the configuration files |
-| `background.py` | Slow work without freezing windows |
-| `tree.py`, `folders.py` | Folders, search and drag and drop |
-| `dialog.py`, `folder_dialog.py`, `appearance.py` | Session and folder forms |
-| `recent.py`, `trash.py`, `trash_ui.py` | Recent sessions and removed ones |
+| `ui/background.py` | Slow work without freezing windows |
+| `ui/tree.py`, `folders.py` | Folders, search and drag and drop |
+| `ui/dialog.py`, `ui/folder_dialog.py`, `ui/appearance.py` | Session and folder forms |
+| `recent.py`, `trash.py`, `ui/trash_ui.py` | Recent sessions and removed ones |
 | `locking.py` | One writer at a time (sidebar and command line) |
 | `risk.py` | What in an imported file would run programs here |
 | `busy.py` | Whether a terminal is running a program |
-| `shortcuts.py` | Keyboard shortcuts |
+| `ui/shortcuts.py` | Keyboard shortcuts |
 | `store.py` | `ssh_servers.json` and validation |
-| `settings.py`, `prefs_page.py` | Preferences and their page |
+| `settings.py`, `ui/prefs_page.py` | Preferences and their page |
 | `migrate.py` | Versions of the configuration files |
 | `command.py` | Builds the `ssh` command and checks `-o` options |
 | `vault.py`, `askpass.py` | Keyring, and giving the password to `ssh` |
-| `transfer.py`, `transfer_ui.py` | Import, export and the gear menu |
-| `sshconfig.py`, `sshconfig_ui.py` | Import from `~/.ssh/config` |
+| `transfer.py`, `ui/transfer_ui.py` | Import, export and the gear menu |
+| `sshconfig.py`, `ui/sshconfig_ui.py` | Import from `~/.ssh/config` |
 | `ssh-sidebar-cli.py`, `completion.py` | Command line and shell completion |
-| `update.py`, `install.py`, `update_ui.py`, `version.py` | Updates |
+| `update.py`, `install.py`, `ui/update_ui.py`, `version.py` | Updates |
 | `uninstall.py` | Removes the plugin's files |
-| `watcher.py` | Notices changes to the sessions file |
+| `ui/watcher.py` | Notices changes to the sessions file |
 | `i18n.py`, `translations/` | One JSON file per language; English is the base |
-| `icons.py`, `icons/`, `menus.py`, `fonts.py`, `about.py` | Interface pieces |
-| `tests/` | Tests |
+| `ui/icons.py`, `ui/icons/`, `ui/menus.py`, `ui/fonts.py`, `ui/about.py` | Interface pieces |
 
 ## How it fits into Terminator
 
 **The sidebar.** Terminator's window takes a single child (a terminal, a split
 or the tabs). The plugin puts a `Gtk.Paned` between them, with the sidebar on
 one side. So that Terminator does not notice, `Window.add`, `remove` and
-`get_child` are redirected (see the top of `sidebar.py`). Splitting, tabs and
+`get_child` are redirected (see the top of `ui/sidebar.py`). Splitting, tabs and
 zoom all go through these, so test them after touching that code.
 
 **Plugin instances.** Terminator reloads plugins for every new terminal: keep
@@ -84,7 +90,7 @@ state in the module or in the windows, never in the plugin instance.
 them again and rebuilds the sidebars. A new module must not leave timers,
 signal handlers or patches behind when it is replaced.
 
-**Preferences.** Terminator has no settings for plugins; `prefs_page.py`
+**Preferences.** Terminator has no settings for plugins; `ui/prefs_page.py`
 replaces `PrefsEditor.set_plugin` to draw ours.
 
 **Passwords.** They are only in the keyring. `ssh` asks `askpass.py`, which
@@ -96,7 +102,7 @@ to a file, a command line, an environment variable or a log.
 - Documentation, comments and commit messages are in English.
 - `ssh-sidebar-cli.py`, `askpass.py` and what they import must not load Gtk.
 - Every text of the interface goes through `tr()`, in every language file.
-- Icons are the plugin's own (`icons/`), so they look the same on every system.
+- Icons are the plugin's own (`ui/icons/`), so they look the same on every system.
   Symbolic ones use only fills, to take the color of the theme.
 - No fixed colors: follow the system theme.
 - *About* stays the last entry of the gear menu.
@@ -200,8 +206,8 @@ Terminator configuration changed.
 To use the installed Terminator instead:
 
 ```
-ssh_sidebar_lib/tests/run.py                              # unit tests
-ssh_sidebar_lib/tests/run.py --integration --headless     # plus real Terminators
+tests/run.py                              # unit tests
+tests/run.py --integration --headless     # plus real Terminators
 ```
 
 `run.py` runs each module, and each integration scenario, in its own process
@@ -245,7 +251,7 @@ then its hash in `tests/translated_from.json`.
 
 ## Releases
 
-1. Change `VERSION` in `version.py`. If the configuration format changed, check
+1. Change `VERSION` in `plugin/ssh_sidebar_lib/version.py`. If the configuration format changed, check
    step 4 above.
 2. Run `./test.sh` (and with the oldest Terminator you care about).
 3. Commit, push and publish a GitHub release tagged `v<VERSION>`.
@@ -253,7 +259,7 @@ then its hash in `tests/translated_from.json`.
    files it makes with the command it prints.
 
 Installed plugins look at the latest release, download the archive of its tag
-and replace `ssh_sidebar.py` and `ssh_sidebar_lib/`, keeping the previous
+and replace `ssh_sidebar.py` and `ssh_sidebar_lib/` with those of `plugin/`, keeping the previous
 version in `~/.config/terminator/ssh_sidebar_backup`. The updater that runs is
 the **old** one: keep the files listed in its `REQUIRED` (`install.py`) and do
 not count on it for new steps (do them when the new version starts, as
@@ -262,7 +268,7 @@ release; only the script itself is read from `main`.
 
 ### Signed releases
 
-Signing is off until `ssh_sidebar_lib/release_signers` exists. From the version
+Signing is off until `plugin/ssh_sidebar_lib/release_signers` exists. From the version
 that ships it on, the *Update* button only accepts an archive signed by one of
 its keys, so **losing the key means users have to reinstall by hand**. To turn
 it on, make a key used for nothing else (keep it out of the repository, with a
@@ -270,7 +276,7 @@ passphrase) and commit only its public half:
 
     ssh-keygen -t ed25519 -f ~/.ssh/ssh-sidebar-release -C release
     echo "release $(cat ~/.ssh/ssh-sidebar-release.pub)" \
-        > ssh_sidebar_lib/release_signers
+        > plugin/ssh_sidebar_lib/release_signers
 
 Every release after that needs step 4. `install.sh` does not check signatures.
 

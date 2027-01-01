@@ -54,8 +54,8 @@ main() {
     mkdir "$temporary/source"
     tar -xzf "$temporary/plugin.tar.gz" -C "$temporary/source" \
         --strip-components=1 || fail "invalid archive"
-    source=$temporary/source
-    [ -f "$source/ssh_sidebar.py" ] && [ -f "$source/ssh_sidebar_lib/sidebar.py" ] ||
+    source=$temporary/source/plugin
+    [ -f "$source/ssh_sidebar.py" ] && [ -f "$source/ssh_sidebar_lib/ui/sidebar.py" ] ||
         fail "the archive does not contain the plugin"
 
     mkdir -p "$plugins"

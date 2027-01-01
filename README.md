@@ -40,11 +40,10 @@ on a first install, enable **SSHSidebar** in *Preferences > Plugins*. Running it
 again updates the plugin and keeps the previous version in
 `~/.config/terminator/ssh_sidebar_backup/`.
 
-To install by hand, copy `ssh_sidebar.py` and the `ssh_sidebar_lib` folder into
-the plugins folder.
+To install by hand, copy what is in the `plugin` folder into the plugins folder.
 
 Usage, settings, the import file format and the code layout are described in the
-[plugin documentation](ssh_sidebar_lib/README.md).
+[plugin documentation](docs/USAGE.md).
 
 ## Development
 

@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 CLI = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir,
-                   'ssh_sidebar_lib', 'ssh-sidebar-cli.py')
+                   'plugin', 'ssh_sidebar_lib', 'ssh-sidebar-cli.py')
 FIRST = ('amber', 'blue', 'calm', 'dry', 'eager', 'fast', 'green', 'happy',
          'iron', 'jolly', 'kind', 'lunar', 'misty', 'noble', 'odd', 'proud')
 SECOND = ('badger', 'cedar', 'delta', 'ember', 'falcon', 'grove', 'harbor',
