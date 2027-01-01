@@ -136,4 +136,13 @@ class Server:
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
-        self.temporary.cleanup()
+        # The shell of a connection ends after sshd does, and may still be
+        # writing its history in the folder
+        end = time.monotonic() + 15
+        while True:
+            try:
+                return self.temporary.cleanup()
+            except OSError:
+                if time.monotonic() > end:
+                    raise
+            time.sleep(0.02)

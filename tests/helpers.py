@@ -8,6 +8,7 @@ import sys
 import tempfile
 import traceback
 import unittest
+import urllib.request
 from unittest import mock
 
 REPOSITORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -28,6 +29,17 @@ def _collect(kind, value, trace):
 
 
 sys.excepthook = _collect
+
+
+def _no_network(request, *_args, **_kwargs):
+    """A test that forgot to replace the download fails, even in a thread."""
+    message = 'a test tried to download %s' % getattr(
+        request, 'full_url', request)
+    CALLBACK_ERRORS.append(message)
+    raise OSError(message)
+
+
+urllib.request.urlopen = _no_network
 
 
 class TestCase(unittest.TestCase):
@@ -97,10 +109,18 @@ def texts(widget):
 
 
 def pump(milliseconds=0):
-    """Run the Gtk main loop for a while."""
+    """Run the Gtk main loop for a while.
+
+    It sleeps between events: asking again and again would keep a core busy,
+    and the tests that run at the same time need it.
+    """
     from gi.repository import GLib, Gtk
-    end = GLib.get_monotonic_time() + milliseconds * 1000
-    while Gtk.events_pending() or GLib.get_monotonic_time() < end:
+    if milliseconds:
+        over = []
+        GLib.timeout_add(milliseconds, lambda: over.append(True))
+        while not over:
+            Gtk.main_iteration_do(True)
+    while Gtk.events_pending():
         Gtk.main_iteration_do(False)
 
 

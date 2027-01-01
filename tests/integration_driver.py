@@ -19,7 +19,9 @@ from terminatorlib.terminator import Terminator
 AVAILABLE = ['ZDriver']
 RESULT = os.environ.get('DRIVER_RESULT', '')
 SCENARIO = os.environ.get('DRIVER_SCENARIO', '')
-STEP_MS = 900
+STEP_MS = 300
+POLL_MS = 50
+AGAIN = object()  # a step that is not ready yet
 report = {}
 started = False
 
@@ -63,6 +65,31 @@ def first_session(panel):
     return next(r for r in panel.list.get_children() if r.session_id)
 
 
+def until(condition, seconds=15):
+    """A step that waits; the next one tells what is wrong if it never is."""
+    end = []
+
+    def step():
+        if not end:
+            end.append(GLib.get_monotonic_time() + seconds * 1000000)
+        if not condition() and GLib.get_monotonic_time() < end[0]:
+            return AGAIN
+    return step
+
+
+def has_sidebar():
+    return bool(Terminator().windows
+                and getattr(window(), '_ssh_paned', None))
+
+
+def reload_done():
+    return window()._ssh_panel is not report['old_panel']
+
+
+def ran_ssh():
+    return [t for t in terminals() if 'Connection refused' in screen(t)]
+
+
 def connect(mode):
     def run():
         panel = window()._ssh_panel
@@ -75,14 +102,27 @@ def connect(mode):
 
     def check():
         new = report.pop('target_' + mode)
-        hits = [t for t in terminals()
-                if 'Connection refused' in screen(t)]
+        hits = ran_ssh()
         report['connect_' + mode] = {
             'terminals': len(terminals()),
             'new_terminal_ran_ssh': bool(new) and new[0] in hits,
             'terminals_that_ran_ssh': len(hits),
         }
-    return [run, None, None, check]
+
+    def arrived():
+        new = report['target_' + mode]
+        return new[0] in ran_ssh() if new else bool(ran_ssh())
+    return [run, until(arrived), check]
+
+
+def connect_to_server():
+    """As connect("tab"), where the connection is accepted: nothing to check."""
+    start = connect('tab')[0]
+
+    def run():
+        start()
+        del report['target_tab']  # terminals: not for the report
+    return run
 
 
 def refused(terminal):
@@ -150,11 +190,15 @@ def edit_plugin(old, new):
     return run
 
 
+def error_windows():
+    return [top for top in Gtk.Window.list_toplevels()
+            if isinstance(top, Gtk.MessageDialog) and top.get_visible()]
+
+
 def close_dialogs():
-    for top in Gtk.Window.list_toplevels():
-        if isinstance(top, Gtk.MessageDialog) and top.get_visible():
-            report['error_shown'] = top.get_property('text')
-            top.destroy()
+    for top in error_windows():
+        report['error_shown'] = top.get_property('text')
+        top.destroy()
 
 
 def registry(action):
@@ -172,8 +216,9 @@ def scenario_layout():
         lambda: window().zoom(terminals()[1], False), note('zoom'),
         lambda: window().unzoom(terminals()[1]), note('unzoom'),
         lambda: window().tab_new(terminals()[0]), note('tab'),
-        registry('disable'), None, note('disabled'),
-        registry('enable'), None, note('enabled'),
+        registry('disable'), until(lambda: not has_sidebar()),
+        note('disabled'),
+        registry('enable'), until(has_sidebar), note('enabled'),
         close_last, note('closed_tab'),
     ]
 
@@ -181,16 +226,19 @@ def scenario_layout():
 def scenario_connect():
     return [*connect('here'), *connect('tab'), tab_labels,
             *connect('right'), *connect('below'),
-            make_group, send_to_group, None, None, after_group]
+            make_group, send_to_group,
+            until(lambda: sum(refused(t) for t in terminals())
+                  >= sum(report['before_group']) + 2),
+            None, after_group]
 
 
 def scenario_reload():
     return [
         lambda: window().split_axis(terminals()[0], False), note('before'),
         edit_plugin("tr('title')", "'RELOADED'"),
-        reload, None, reloaded('reloaded'),
+        reload, until(reload_done), reloaded('reloaded'),
         edit_plugin('UPDATE_DELAY = 5', 'UPDATE_DELAY = ('),
-        reload, None, close_dialogs, reloaded('broken'),
+        reload, until(error_windows), close_dialogs, reloaded('broken'),
     ]
 
 
@@ -198,7 +246,12 @@ def widen():
     window()._ssh_paned.set_position(300)
 
 
-def hide():  # a step later, once the dragged width was saved
+def width_saved():
+    from ssh_sidebar_lib.ui import sidebar
+    return sidebar._settings()['width'] == 300
+
+
+def hide():
     window()._ssh_paned.get_child1().set_visible(False)
 
 
@@ -208,7 +261,7 @@ def layout_of_sidebar():
 
 
 def scenario_hidden_reload():
-    return [widen, None, hide, reload, None,
+    return [widen, until(width_saved), hide, reload, until(reload_done),
             lambda: report.pop('old_panel'), layout_of_sidebar]
 
 
@@ -231,7 +284,9 @@ def add_with_the_cli():
 
 
 def scenario_watch():
-    return [names('before'), add_with_the_cli, None, None, names('after')]
+    return [names('before'), add_with_the_cli,
+            until(lambda: len(window()._ssh_panel.list.get_children()) > 1),
+            names('after')]
 
 
 def update_to_a_fake_release():
@@ -272,7 +327,8 @@ def installed():
 def scenario_update():
     return [
         lambda: window().split_axis(terminals()[0], False), note('before'),
-        update_to_a_fake_release, None, None, reloaded('updated'), installed,
+        update_to_a_fake_release, until(reload_done), reloaded('updated'),
+        installed,
     ]
 
 
@@ -300,7 +356,8 @@ def after_uninstall():
 def scenario_uninstall():
     return [
         lambda: window().split_axis(terminals()[0], False),
-        uninstall_after_confirming, None, after_uninstall,
+        uninstall_after_confirming, until(lambda: not has_sidebar()),
+        after_uninstall,
         lambda: terminals()[0].get_parent().split_axis(terminals()[0], True),
         note('split_after'),
     ]
@@ -376,9 +433,12 @@ def local_folder_of_the_split():
 
 
 def scenario_follow():
-    return [*connect('tab'), None, show_files, None, None, remember('start'),
-            follow, type_cd, None, None, remember('followed'),
-            split_the_connection, None, local_folder_of_the_split]
+    there = os.environ['DRIVER_FOLDER']
+    return [connect_to_server(), None, show_files,
+            until(lambda: files_panel().folder), remember('start'),
+            follow, type_cd, until(lambda: files_panel().folder == there),
+            remember('followed'), split_the_connection, None, None,
+            local_folder_of_the_split]
 
 
 def finish():
@@ -390,18 +450,25 @@ def finish():
     Gtk.main_quit()
 
 
+def later(milliseconds, steps, index):
+    """Low priority: on a busy machine, after what Gtk still has to do."""
+    GLib.timeout_add(milliseconds, run, steps, index,
+                     priority=GLib.PRIORITY_LOW)
+
+
 def run(steps, index=0):
     try:
         if index >= len(steps):
             finish()
             return False
-        if steps[index]:
-            steps[index]()
+        if steps[index] and steps[index]() is AGAIN:
+            later(POLL_MS, steps, index)
+            return False
     except Exception:
         report['error'] = traceback.format_exc()
         finish()
         return False
-    GLib.timeout_add(STEP_MS, run, steps, index + 1)
+    later(STEP_MS, steps, index + 1)
     return False
 
 
@@ -413,4 +480,5 @@ class ZDriver(plugin.Plugin):
         plugin.Plugin.__init__(self)
         if not started and SCENARIO:
             started = True
-            GLib.timeout_add(1500, run, globals()['scenario_' + SCENARIO]())
+            later(1500, [until(has_sidebar),
+                         *globals()['scenario_' + SCENARIO]()], 0)

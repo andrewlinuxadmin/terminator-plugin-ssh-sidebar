@@ -11,10 +11,11 @@
 The session is detected: under X.org the tests run on X11, under Wayland on
 Wayland. --x11 forces X11 in a Wayland session.
 
-Each test module runs in its own process, and so does each integration scenario,
-which is where most of the time goes. The result of every test is printed as
-soon as it finishes; the details of the failures follow their module. A test
-keeps its number (#) until tests are added or removed.
+Each test module runs in processes of its own, a large one in several, and so
+does each integration scenario, which is where most of the time goes. One
+process per core runs at a time. The result of every test is printed as soon as
+it finishes; the details of the failures follow their module. A test keeps its
+number (#) until tests are added or removed.
 """
 
 import argparse
@@ -32,6 +33,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SLOW = 'test_integration'  # split into one process per test
+CHUNK = 12  # the other modules: at most these tests in a process
 SESSION = 'SSH_SIDEBAR_TEST_SESSION'
 MARK = '@@result '  # how a process tells the parent about one test
 HUNG = 60  # seconds: a test waiting for a window nobody answers
@@ -56,10 +58,34 @@ def numbered():
 
 
 def jobs(found):
-    """What each process runs (the slow ones first)."""
-    slow = [n for n in found if n.split('.')[0] == SLOW]
-    modules = sorted({n.split('.')[0] for n in found} - {SLOW})
-    return slow + modules
+    """What each process runs: lists of test names, the slow ones first.
+
+    A large module is cut into several processes, or it alone would take as
+    long as everything else.
+    """
+    modules = {}
+    for name in found:
+        modules.setdefault(name.split('.')[0], []).append(name)
+    slow = [[name] for name in modules.pop(SLOW, [])]
+    parts = []
+    for module in sorted(modules, key=lambda m: -len(modules[m])):
+        tests = modules[module]
+        parts += [tests[i:i + CHUNK] for i in range(0, len(tests), CHUNK)]
+    return slow + parts
+
+
+def cores():
+    """The processors this process may use."""
+    try:
+        return len(os.sched_getaffinity(0))
+    except AttributeError:
+        return os.cpu_count() or 1
+
+
+def title(job):
+    """How a job is called in the report of its failure."""
+    return job[0] if len(job) == 1 else '%s and %d more' % (job[0],
+                                                           len(job) - 1)
 
 
 class Reporter(unittest.TextTestResult):
@@ -118,11 +144,11 @@ class Reporter(unittest.TextTestResult):
 
 
 def child(job):
-    """Run one job in this process."""
+    """Run the tests of one job in this process."""
     del sys.argv[1:]  # Gtk reads it
     # A copy of stdout: tests replace sys.stdout
     Reporter.channel = os.fdopen(os.dup(1), 'w')
-    suite = unittest.defaultTestLoader.loadTestsFromName(job)
+    suite = unittest.defaultTestLoader.loadTestsFromNames(job)
     runner = unittest.TextTestRunner(resultclass=Reporter, warnings='default')
     with Reporter.channel:
         return 0 if runner.run(suite).wasSuccessful() else 1
@@ -153,7 +179,7 @@ class Progress:
 
 def run(job, progress):
     process = subprocess.Popen(
-        [sys.executable, '-B', os.path.abspath(__file__), '--child', job],
+        [sys.executable, '-B', os.path.abspath(__file__), '--child', *job],
         cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, errors='replace')
     timer = threading.Timer(300, process.kill)
@@ -247,13 +273,16 @@ def main():
                         help='force X11 in a Wayland session (automatic under '
                              'X.org)')
     parser.add_argument('-j', '--jobs', type=int,
-                        default=min(8, os.cpu_count() or 4))
+                        default=cores(),
+                        help='processes at a time (default: one per core)')
     parser.add_argument('-t', '--test', type=int, metavar='NUMBER',
                         help='run only the test with this number')
     parser.add_argument('-l', '--list', action='store_true',
                         help='print the tests and their numbers')
-    parser.add_argument('--child', help=argparse.SUPPRESS)
+    parser.add_argument('--child', nargs='+', help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error('--jobs must be at least 1')
     if args.child:
         try:
             return child(args.child)
@@ -291,7 +320,7 @@ def main():
     if args.test is None:
         chosen, expected = jobs(found), len(found)
     else:
-        chosen, expected = [found[args.test - 1]], 1
+        chosen, expected = [[found[args.test - 1]]], 1
     progress = Progress(expected, numbers)
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         running = [pool.submit(run, job, progress) for job in chosen]
@@ -300,10 +329,10 @@ def main():
             total += ran
             skipped += skip
             if code or not ran:
-                failed.append(job)
+                failed.append(title(job))
                 with progress.lock:
-                    print('=' * 70, '\nFAILED:', job, '\n' + output[-4000:],
-                          flush=True)
+                    print('=' * 70, '\nFAILED:', title(job),
+                          '\n' + output[-4000:], flush=True)
     print('Ran %d tests in %.1fs with %d processes; skipped=%d' % (
         total, time.monotonic() - started, args.jobs, skipped))
     print('FAILED: ' + ', '.join(failed) if failed else 'OK')

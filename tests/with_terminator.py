@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 
 import run
@@ -36,6 +37,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = 'gnome-terminator/terminator'
 LATEST = 'https://api.github.com/repos/%s/releases/latest' % PROJECT
 ARCHIVE = 'https://github.com/%s/archive/refs/tags/%%s.tar.gz' % PROJECT
+TAG = r'v?\d+(\.\d+)*'
+ANSWER = 'latest.json'  # in the cache folder
+FRESH = 24 * 3600  # seconds
+
+
+def default_cache():
+    return os.path.join(
+        os.environ.get('XDG_CACHE_HOME') or os.path.expanduser('~/.cache'),
+        'terminator-ssh-sidebar', 'versions')
 
 
 def download(url):
@@ -45,29 +55,64 @@ def download(url):
         return answer.read()
 
 
-def _cached():
+def _cached(cache):
     """The newest tag already downloaded, or None."""
     try:
-        names = os.listdir(os.path.join(CACHE, 'versions'))
+        names = os.listdir(cache)
     except OSError:
         return None
-    tags = [n for n in names if re.fullmatch(r'v\d+(\.\d+)*', n)]
+    tags = [n for n in names if re.fullmatch(r'v\d+(\.\d+)*', n)
+            and os.path.isfile(os.path.join(cache, n, 'terminator'))]
     return max(tags, key=lambda t: [int(p) for p in t[1:].split('.')],
                default=None)
 
 
-def tag_of(version):
+def _remembered(cache):
+    """GitHub's last answer, as (tag, seconds ago), or None."""
+    try:
+        with open(os.path.join(cache, ANSWER), encoding='utf-8') as handle:
+            answer = json.load(handle)
+        tag, age = answer['tag'], time.time() - answer['time']
+        return (tag, age) if re.fullmatch(TAG, tag) else None
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+
+
+def _remember(tag, cache):
+    try:
+        os.makedirs(cache, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+                'w', dir=cache, delete=False, encoding='utf-8') as handle:
+            json.dump({'tag': tag, 'time': time.time()}, handle)
+        os.replace(handle.name, os.path.join(cache, ANSWER))
+    except OSError as ex:  # the next run asks again
+        print('Answer of GitHub not kept: %s' % ex, file=sys.stderr)
+
+
+def latest(cache, ask=False):
+    """The tag of the newest release; GitHub is asked once a day, or if ask."""
+    known = _remembered(cache)
+    if known and not ask and 0 <= known[1] < FRESH:
+        return known[0]
+    try:
+        tag = json.loads(download(LATEST))['tag_name']
+    except OSError:
+        tag = known[0] if known else _cached(cache)
+        if not tag:
+            raise
+        print('GitHub did not answer: using %s, the newest Terminator known '
+              'here.' % tag, file=sys.stderr)
+        return tag
+    if re.fullmatch(TAG, tag):
+        _remember(tag, cache)
+    return tag
+
+
+def tag_of(version, cache):
     """The release tag for "latest", "2.1.4" or "v2.1.4"."""
     if version == 'latest':
-        try:
-            version = json.loads(download(LATEST))['tag_name']
-        except OSError:
-            cached = _cached()
-            if not cached:
-                raise
-            print('No network: using the newest Terminator already downloaded.')
-            version = cached
-    if not re.fullmatch(r'v?\d+(\.\d+)*', version):
+        version = latest(cache)
+    if not re.fullmatch(TAG, version):
         raise SystemExit('not a version number: %s' % version)
     return 'v' + version.lstrip('v')
 
@@ -171,18 +216,20 @@ def main(argv=None):
     parser.add_argument('--x11', action='store_true',
                         help='force X11 in a Wayland session (automatic under '
                              'X.org)')
-    parser.add_argument('--cache', metavar='DIR', default=os.path.join(
-        os.environ.get('XDG_CACHE_HOME') or os.path.expanduser('~/.cache'),
-        'terminator-ssh-sidebar', 'versions'),
+    parser.add_argument('-j', '--jobs', type=int,
+                        help='processes at a time (default: one per core)')
+    parser.add_argument('--cache', metavar='DIR', default=default_cache(),
         help='where downloads are kept (default: %(default)s)')
     parser.add_argument('--terminator-latest', action='store_true',
-                        help='only print the newest Terminator release')
+                        help='ask GitHub now, and only print the newest '
+                             'Terminator release')
     args = parser.parse_args(argv)
+    cache = os.path.abspath(args.cache)
     if args.terminator_latest:  # nothing is downloaded or tested
-        print(tag_of('latest').lstrip('v'))
+        print(latest(cache, ask=True).lstrip('v'))
         return 0
 
-    source = fetch(tag_of(args.version), os.path.abspath(args.cache))
+    source = fetch(tag_of(args.version, cache), cache)
     before = snapshot(user_configuration())
     with tempfile.TemporaryDirectory(prefix='ssh-sidebar-test-',
                                      ignore_cleanup_errors=True) as home:
@@ -202,6 +249,8 @@ def main(argv=None):
             command.append('--integration')
         if args.x11:
             command.append('--x11')
+        if args.jobs is not None:
+            command += ['--jobs', str(args.jobs)]
         if args.list:
             command.append('--list')
         elif args.test is not None:

@@ -234,8 +234,20 @@ a folder name and none of those fields is converted once, keeping a copy.
 ./test.sh --x11             # force X11 in a Wayland session
 ./test.sh --list            # number the tests
 ./test.sh --test 41         # only that test
+./test.sh -j 4              # processes at a time (default: one per core)
 ./test.sh --terminator-latest   # print the newest Terminator release
 ```
+
+As many processes run at once as there are processor cores. A module with more than 12
+tests is cut into several processes (`CHUNK` in `tests/run.py`), so a test must
+not depend on another having run before it. Each integration scenario has a
+process of its own. In `tests/integration_driver.py`, wait for a condition with
+`until()` rather than adding empty steps.
+
+GitHub is asked for the newest release at most once a day: the answer is kept in
+`latest.json`, beside the downloads. `--terminator-latest` always asks. If GitHub
+refuses or there is no network, the last answer is used, or else the newest
+release downloaded.
 
 `test.sh` calls `tests/with_terminator.py`. Downloads are kept in
 `~/.cache/terminator-ssh-sidebar/versions` (`--cache` changes it). The tests get
