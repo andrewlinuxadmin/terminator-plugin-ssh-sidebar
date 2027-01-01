@@ -1,0 +1,5 @@
+[flake8]
+extend-ignore = E501
+# Terminator loads the plugin by this import; the file stays as released
+per-file-ignores =
+    plugin/ssh_sidebar.py: F401

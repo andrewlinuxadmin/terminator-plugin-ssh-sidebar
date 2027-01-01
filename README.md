@@ -22,7 +22,7 @@ Next stop: the **[quick start](docs/QUICKSTART.md)**.
 ## Why you will want it
 
 | Today | With the sidebar |
-|---|---|
+| --- | --- |
 | You search your shell history for that `ssh` command | Type part of the name and press `Enter` |
 | You open another program to copy one file | Open the **Files** tab. Same connection |
 | You keep passwords in a text file | They go to the system keyring |
@@ -80,16 +80,16 @@ Next stop: the **[quick start](docs/QUICKSTART.md)**.
 
 ## See it
 
-**Browse the files of the server**
+### Browse the files of the server
 
 ![The files of the server, with the menu of a file](docs/screenshots/files-panel.png)
 
-**Edit them without leaving the terminal**
+### Edit them without leaving the terminal
 
 ![The internal editor with find and replace](docs/screenshots/editor.png)
 
 | Open it from the terminal's menu | Connect the way you want |
-|---|---|
+| --- | --- |
 | ![Terminator's context menu with the SSH sessions sidebar entry](docs/screenshots/open-sidebar.png) | ![Ways to connect in the menu of a server](docs/screenshots/context-menu.png) |
 | **A form for each server** | **Make it yours** |
 | ![Editing a session, with what it takes from its folders](docs/screenshots/session-form.png) | ![Settings in Terminator's preferences](docs/screenshots/preferences.png) |
@@ -125,7 +125,7 @@ folder. To remove it, see [Uninstall](docs/USAGE.md#uninstall).
 ## Documentation
 
 | Read | When you want to |
-|---|---|
+| --- | --- |
 | [Quick start](docs/QUICKSTART.md) | Install and connect in a few minutes |
 | [Manual](docs/USAGE.md) | Look up an option, a limit or a command |
 | [Contributing](CONTRIBUTING.md) | Change the plugin |

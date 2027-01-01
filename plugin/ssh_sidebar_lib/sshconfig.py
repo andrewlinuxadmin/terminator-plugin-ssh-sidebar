@@ -122,6 +122,7 @@ def scan(path=None):
     """
     names, patterns = aliases(path or os.path.expanduser(DEFAULT))
     hosts, left_out = [], [(p, 'pattern') for p in patterns]
+
     def read(alias):
         session = dict(store.new_session(), name=alias, host=alias)
         return None if store.validate(session) else effective(alias, path)

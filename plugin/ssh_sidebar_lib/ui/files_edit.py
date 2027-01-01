@@ -17,7 +17,7 @@ import time
 
 import gi
 
-from gi.repository import Gio, GLib, Gtk
+from gi.repository import Gio, GLib
 
 from terminatorlib.util import get_config_dir
 
@@ -462,7 +462,7 @@ class Edits:
                 server = found['link'].get('address')
                 if server:
                     detail += '\n\n' + tr('files_on_server',
-                                           server=names.shown(server))
+                                          server=names.shown(server))
                 answer = editor.show_diff(
                     self.window, tr('files_edit_changed'), detail,
                     editor.differences(_text(there), _text(data),

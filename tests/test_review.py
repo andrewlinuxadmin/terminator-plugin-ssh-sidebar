@@ -3,7 +3,6 @@
 import random
 import shlex
 import subprocess
-import io
 import json
 import os
 import pty
@@ -14,7 +13,7 @@ import unittest
 from unittest import mock
 
 import helpers
-from helpers import GtkTestCase, texts, walk
+from helpers import GtkTestCase
 
 from ssh_sidebar_lib import sshconfig
 from ssh_sidebar_lib import (
@@ -26,7 +25,7 @@ if helpers.has_display():
     from gi.repository import Gdk, Gtk
 
     from ssh_sidebar_lib.ui import (
-        background, connect, folder_dialog, panel, shortcuts, transfer_ui)
+        background, connect, folder_dialog, panel, shortcuts)
 
 HOSTILE = {'jump': 'evil@attacker.example.com',
            'options': ['StrictHostKeyChecking=no', 'ForwardAgent=yes']}

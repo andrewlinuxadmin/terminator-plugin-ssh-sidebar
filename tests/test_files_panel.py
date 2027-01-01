@@ -12,10 +12,10 @@ from unittest import mock
 
 import helpers
 import sshd
-from ssh_sidebar_lib import busy, fileops, link, pipes, private, remote, shellfs
+from ssh_sidebar_lib import busy, fileops, pipes, remote, shellfs
 
 if helpers.has_display():
-    from gi.repository import Gio, GLib, Gtk
+    from gi.repository import GLib, Gtk
     from ssh_sidebar_lib.ui import (editor, files_dialogs, files_edit,
                                     files_jobs, files_panel)
 

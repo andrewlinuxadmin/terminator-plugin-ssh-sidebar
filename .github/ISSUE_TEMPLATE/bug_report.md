@@ -4,6 +4,8 @@ about: Something in the SSH sidebar does not work
 labels: bug
 ---
 
+# Bug report
+
 **Generate the problem report and attach it to this issue.**
 
 1. Turn on **Debug mode** in *Preferences > Plugins > SSHSidebar*.

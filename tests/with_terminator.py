@@ -219,7 +219,7 @@ def main(argv=None):
     parser.add_argument('-j', '--jobs', type=int,
                         help='processes at a time (default: one per core)')
     parser.add_argument('--cache', metavar='DIR', default=default_cache(),
-        help='where downloads are kept (default: %(default)s)')
+                        help='where downloads are kept (default: %(default)s)')
     parser.add_argument('--terminator-latest', action='store_true',
                         help='ask GitHub now, and only print the newest '
                              'Terminator release')

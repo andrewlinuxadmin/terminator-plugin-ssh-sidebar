@@ -12,7 +12,7 @@ what is said in *Files of the server*.
 
 ## Installation
 
-```
+```bash
 curl -fsSL https://raw.githubusercontent.com/andrewlinuxadmin/terminator-plugin-ssh-sidebar/refs/heads/main/install.sh | bash
 ```
 
@@ -100,7 +100,7 @@ transfer left halfway until the next connection.
   editor or in one of your own: see *Editing files* below.
 
 | Keys, in the file list | Action |
-|---|---|
+| --- | --- |
 | `Enter` | Enter a folder, or edit a file |
 | `Backspace` | Parent folder |
 | `F5` | Refresh |
@@ -177,7 +177,7 @@ make a better job of it; when one is not, the action goes another way or is
 refused, with a message naming the command, before anything is changed.
 
 | Missing on the server | With SFTP | Without SFTP (commands) |
-|---|---|---|
+| --- | --- | --- |
 | `sh` | All work but recursive permissions; tar.gz is made on your computer | The panel cannot be used |
 | `cat` | Saving and transfers go over SFTP | No reading or writing of files |
 | `stat` | All work; owners are shown as numbers | Nothing but listing, which needs GNU `find` |
@@ -355,7 +355,7 @@ on Fedora, `gir1.2-gtksource-4` on Debian and Ubuntu). It is optional: without
 it the editor works, without those. Files over 1 MiB are not highlighted.
 
 | Keys | Action |
-|---|---|
+| --- | --- |
 | `Ctrl+S` | Save |
 | `Ctrl+F` / `Ctrl+H` | Find / find and replace; `Esc` or the bar's button closes it |
 | `Enter` / `Shift+Enter` (in the search field) | Next / previous match |
@@ -418,7 +418,7 @@ computer, run on the server), to **Save with it** or **Save without it**.
 ## Keyboard
 
 | Keys | Action |
-|---|---|
+| --- | --- |
 | `Ctrl+Shift+B` | Show or hide the sidebar |
 | `Ctrl+Shift+H` | Show it and type in the search field |
 | `Down`, in the search field | Go into the list |
@@ -461,7 +461,7 @@ of days ago.
 *Files and editor* and *Advanced* (the page scrolls on a small screen):
 
 | Setting | Key in `ssh_sidebar.json` | Default | Meaning |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Language | `language` | `"system"` | Languages without a translation show English |
 | Open the sidebar when Terminator starts | `open_on_start` | `true` | Applies to windows opened from then on |
 | Keep only one folder open at a time | `single_folder` | `false` | Turning it on leaves the first open folder |
@@ -557,7 +557,7 @@ Only `name` and `host` are required. Omitted fields keep their default. Types
 must match exactly (for example, `port` is a string and `agent` is a boolean).
 
 | Field | Type | ssh equivalent | Notes |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `name` | string | | Required and unique |
 | `folder` | string | | Folder in the sidebar, `/` between levels; empty for none |
 | `description` | string | | Free text, several lines allowed |
@@ -734,7 +734,7 @@ the aliases resolve.
 In the *Advanced* tab, one option per line, written `Key=value` without spaces
 around `=` and without `-o`:
 
-```
+```text
 StrictHostKeyChecking=no
 ProxyCommand=ncat --proxy-type socks5 --proxy 127.0.0.1:1080 %h %p
 ```
@@ -759,12 +759,12 @@ the current directory. The server needs `sh`.
 
 Sessions and folders can be managed without opening Terminator. To call it from anywhere, link it into your `PATH`:
 
-```
+```bash
 ln -s ~/.config/terminator/plugins/ssh_sidebar_lib/ssh-sidebar-cli.py ~/.local/bin/
 ```
 
 | Command | What it does |
-|---|---|
+| --- | --- |
 | `list [WORD…] [--folder F] [--json]` | list or search the sessions |
 | `show NAME [--json]` | every field and the `ssh` command |
 | `connect NAME` | connect in this terminal |
@@ -780,7 +780,7 @@ ln -s ~/.config/terminator/plugins/ssh_sidebar_lib/ssh-sidebar-cli.py ~/.local/b
 | `import --ssh-config [FILE]` | import the hosts of `~/.ssh/config` |
 | `completion SHELL` | completion script |
 
-```
+```bash
 ssh-sidebar-cli.py add "Web server" deploy@web.example.com --folder Production
 ssh-sidebar-cli.py add db db.example.com -p 2222 -i ~/.ssh/id_db -L 5432:localhost:5432 --ask-password
 ssh-sidebar-cli.py edit db --description "Main database"
@@ -803,7 +803,7 @@ Completes commands, options, session and folder names, `-o` option names and the
 hosts of `~/.ssh/config`, for `ssh-sidebar-cli.py`.
 
 | Shell | Setup |
-|---|---|
+| --- | --- |
 | bash | `echo 'source <(ssh-sidebar-cli.py completion bash)' >> ~/.bashrc` |
 | zsh | `echo 'source <(ssh-sidebar-cli.py completion zsh)' >> ~/.zshrc` (after `compinit`) |
 | fish | `ssh-sidebar-cli.py completion fish > ~/.config/fish/completions/ssh-sidebar-cli.py.fish` |

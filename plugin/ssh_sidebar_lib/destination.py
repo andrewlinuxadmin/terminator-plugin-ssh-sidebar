@@ -58,6 +58,7 @@ def affected(path, operation):
     before = snapshot(path)
     if not before:
         return []
+
     def goes(source):
         return {s['id']: store.address(folders.effective(source, s))
                 for s in store.load(source)}

@@ -5,7 +5,7 @@ import os
 import unittest
 
 import helpers
-from helpers import GtkTestCase, pump, texts
+from helpers import GtkTestCase
 from ssh_sidebar_lib import command, folders, store, transfer
 from ssh_sidebar_lib.ui import tree
 

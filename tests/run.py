@@ -85,8 +85,9 @@ def cores():
 
 def title(job):
     """How a job is called in the report of its failure."""
-    return job[0] if len(job) == 1 else '%s and %d more' % (job[0],
-                                                           len(job) - 1)
+    if len(job) == 1:
+        return job[0]
+    return '%s and %d more' % (job[0], len(job) - 1)
 
 
 class Reporter(unittest.TextTestResult):

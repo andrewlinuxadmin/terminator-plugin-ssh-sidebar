@@ -6,7 +6,6 @@ import difflib
 import getpass
 import json
 import os
-import shlex
 import shutil
 import sys
 
@@ -725,7 +724,7 @@ def folder_defaults(args, path, name):
         options = above.pop('options', [])
         for key, (value, folder) in above.items():
             print('%s\t%s\t(from "%s")' % (key, printable(value),
-                                            printable(folder)))
+                                           printable(folder)))
         for option, folder in options:
             print('options\t%s\t(from "%s")' % (printable(option),
                                                 printable(folder)))
@@ -798,8 +797,8 @@ def cmd_import(args, path):
         for session, _secrets in items:
             for part in risk.found(session):
                 warn('%s: removed "%s", which may run programs on this '
-                     'computer (keep it with --allow-commands)' % (printable(session['name']),
-                                                 printable(part)))
+                     'computer (keep it with --allow-commands)' % (
+                         printable(session['name']), printable(part)))
         for name, parts in transfer.folder_commands(defaults):
             warn('folder %s: removed "%s", which runs on this computer (keep '
                  'it with --allow-commands)' % (printable(name),

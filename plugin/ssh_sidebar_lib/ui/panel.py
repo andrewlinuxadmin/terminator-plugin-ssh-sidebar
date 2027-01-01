@@ -657,6 +657,7 @@ class SessionPanel(Gtk.Box):
             if not kept or destination.of(data_file(), old) \
                     == destination.of(data_file(), session):
                 return []
+
             def goes(found):
                 return store.address(folders.effective(data_file(), found))
 

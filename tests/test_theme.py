@@ -4,7 +4,6 @@ import glob
 import os
 import re
 import unittest
-from unittest import mock
 
 import helpers
 from helpers import GtkTestCase, pump

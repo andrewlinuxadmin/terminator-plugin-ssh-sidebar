@@ -10,7 +10,7 @@ build. It needs what Terminator already needs, plus OpenSSH and libsecret.
 GtkSourceView is optional: the internal editor uses it if installed, and its
 tests also run without it.
 
-```
+```bash
 git clone https://github.com/andrewlinuxadmin/terminator-plugin-ssh-sidebar.git
 cd terminator-plugin-ssh-sidebar
 ./test.sh
@@ -19,7 +19,7 @@ cd terminator-plugin-ssh-sidebar
 To try your changes, copy them over the installed plugin and use **Reload SSH
 sidebar** in the gear menu (or restart Terminator):
 
-```
+```bash
 cp -r plugin/. ~/.config/terminator/plugins/
 ```
 
@@ -29,7 +29,7 @@ the installed copy.
 ## Layout of the repository
 
 | Path | Contents |
-|---|---|
+| --- | --- |
 | `plugin/` | The plugin: all that is installed and updated |
 | `plugin/ssh_sidebar.py` | What Terminator loads; only imports the plugin. Keep it tiny |
 | `plugin/ssh_sidebar_lib/` | Its code, translations and icons |
@@ -49,7 +49,7 @@ Gtk or Terminator, which another test checks. What the command line and
 ### Modules of `ssh_sidebar_lib/`
 
 | File | Contents |
-|---|---|
+| --- | --- |
 | `ui/sidebar.py` | The plugin: attaches the sidebar to the window, menus, reload |
 | `ui/panel.py` | Session list and context menu |
 | `ui/connect.py` | Opens sessions in terminals |
@@ -163,7 +163,7 @@ key used in the code exists.
 In `~/.config/terminator/`:
 
 | File | Contents |
-|---|---|
+| --- | --- |
 | `ssh_servers.json` | Sessions |
 | `ssh_folders.json` | Folders |
 | `ssh_sidebar.json` | Preferences |
@@ -180,7 +180,7 @@ The sidebar (on start and on reload) and the command line (on the default
 sessions file) call `migrate.upgrade()` before reading anything:
 
 | Recorded format | What happens |
-|---|---|
+| --- | --- |
 | none, no files | first install: the current format is recorded |
 | none, with files | format 1, used until 0.3.0 |
 | the current one | only the version is brought up to date |
@@ -226,7 +226,7 @@ a folder name and none of those fields is converted once, keeping a copy.
 
 ## Tests
 
-```
+```bash
 ./test.sh                   # latest Terminator release, downloaded apart
 ./test.sh 2.1.4             # that release
 ./test.sh --unit-only       # skip the tests that start Terminator
@@ -249,6 +249,14 @@ GitHub is asked for the newest release at most once a day: the answer is kept in
 refuses or there is no network, the last answer is used, or else the newest
 release downloaded.
 
+Python and Markdown files pass their linters, at any line length (settings in
+`.flake8` and `.markdownlint-cli2.jsonc`):
+
+```bash
+flake8
+git ls-files '*.md' | xargs npx markdownlint-cli2
+```
+
 `test.sh` calls `tests/with_terminator.py`. Downloads are kept in
 `~/.cache/terminator-ssh-sidebar/versions` (`--cache` changes it). The tests get
 a temporary `HOME`, temporary configuration, data and runtime folders and their
@@ -257,7 +265,7 @@ Terminator configuration changed.
 
 To use the installed Terminator instead:
 
-```
+```bash
 tests/run.py                              # unit tests
 tests/run.py --integration --headless     # plus real Terminators
 ```
@@ -292,7 +300,7 @@ Wayland. Headless X11 uses Xvfb, or else the Xwayland of mutter.
 
 To try the sidebar with many entries:
 
-```
+```bash
 tools/sample-sessions.py 10 200
 ```
 
@@ -331,9 +339,11 @@ its keys, so **losing the key means users have to reinstall by hand**. To turn
 it on, make a key used for nothing else (keep it out of the repository, with a
 passphrase) and commit only its public half:
 
-    ssh-keygen -t ed25519 -f ~/.ssh/ssh-sidebar-release -C release
-    echo "release $(cat ~/.ssh/ssh-sidebar-release.pub)" \
-        > plugin/ssh_sidebar_lib/release_signers
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/ssh-sidebar-release -C release
+echo "release $(cat ~/.ssh/ssh-sidebar-release.pub)" \
+    > plugin/ssh_sidebar_lib/release_signers
+```
 
 Every release after that needs step 4. `install.sh` does not check signatures.
 

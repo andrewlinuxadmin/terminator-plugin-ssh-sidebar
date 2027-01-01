@@ -7,7 +7,6 @@ whether the import changes the session or the folders it is in.
 
 import contextlib
 import json
-import shlex
 
 from ssh_sidebar_lib import destination, folders, migrate, risk, store
 from ssh_sidebar_lib.i18n import tr

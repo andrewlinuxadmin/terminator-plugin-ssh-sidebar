@@ -3,6 +3,7 @@
 The text never leaves this computer except to the server and path of its tab.
 """
 
+import functools
 import hashlib
 import os
 import stat
@@ -1319,11 +1320,12 @@ class Editor(Gtk.Window):
                     and not (key.lower() == 'd' and shift):  # only shows
                 action = None
         elif alt and key in ('up', 'Up', 'down', 'Down') and in_text:
-            action = lambda: self.move_lines(-1 if key.lower() == 'up' else 1)
+            action = functools.partial(
+                self.move_lines, -1 if key.lower() == 'up' else 1)
         elif key in ('escape', 'Escape') and self.find_bar.get_visible():
-            action = lambda: self.show_find(False)
+            action = functools.partial(self.show_find, False)
         elif key in ('f3', 'F3'):
-            action = lambda: self.step(-1 if shift else 1)
+            action = functools.partial(self.step, -1 if shift else 1)
         elif key == 'f5' or key == 'F5':
             action = self.reload
         elif in_text and not tab.readonly:
@@ -1333,7 +1335,7 @@ class Editor(Gtk.Window):
                     and tab.buffer.get_selection_bounds():
                 action = self.indent
             elif key in ('return', 'Return') and not tab.view.source:
-                action = lambda: self._newline(tab)
+                action = functools.partial(self._newline, tab)
         if action is None:
             return False
         action()

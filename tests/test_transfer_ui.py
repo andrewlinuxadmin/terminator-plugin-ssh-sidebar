@@ -1,13 +1,12 @@
 """Gear menu and the import and export windows."""
 
-import json
 import os
 import unittest
 from unittest import mock
 
 import helpers
 from helpers import GtkTestCase, texts, walk
-from ssh_sidebar_lib import store, transfer, version
+from ssh_sidebar_lib import store, version
 
 if helpers.has_display():
     from gi.repository import Gtk

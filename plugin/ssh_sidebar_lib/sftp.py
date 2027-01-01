@@ -241,7 +241,6 @@ class Client:
         return [(name, attributes)
                 for name, _line, attributes in self._listing(path)]
 
-
     def links(self, path):
         """How many names the file has, or 1 if the server does not say: only
         the "ls -l" line of a listing may tell."""

@@ -25,7 +25,7 @@ The plugin uses only the Python standard library and the bindings that
 Terminator already uses. There is nothing to install with `pip`.
 
 | Dependency | Used for | Needed? | Fedora, RHEL | Debian, Ubuntu |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Terminator 2.x | Runs the plugin | Yes | `terminator` | `terminator` |
 | Python 3 | Runs the plugin | Yes | `python3` | `python3` |
 | PyGObject | Python access to GTK | Yes | `python3-gobject` | `python3-gi` |
@@ -45,7 +45,7 @@ Installing Terminator usually brings Python, PyGObject, GTK and VTE with it.
 Run the command of your distribution. It installs only what your computer
 needs. Nothing has to be installed on the servers.
 
-**Fedora**
+#### Fedora
 
 ```bash
 sudo dnf install terminator python3 python3-gobject gtk3 vte291 libsecret gtksourceview4 openssh-clients curl tar
@@ -76,7 +76,7 @@ sudo dnf install terminator python3 python3-gobject gtk3 vte291 libsecret gtksou
 sudo apt install terminator python3 python3-gi gir1.2-gtk-3.0 gir1.2-vte-2.91 gir1.2-secret-1 gir1.2-gtksource-4 openssh-client curl tar
 ```
 
-**Arch Linux, Manjaro**
+#### Arch Linux, Manjaro
 
 ```bash
 sudo pacman -S terminator python python-gobject gtk3 vte3 libsecret gtksourceview4 openssh curl tar
@@ -94,13 +94,13 @@ sudo zypper install terminator python3 python3-gobject typelib-1_0-Gtk-3_0 typel
 doas apk add terminator python3 py3-gobject3 gtk+3.0 vte3 libsecret gtksourceview4 openssh-client-default curl tar bash
 ```
 
-**Void Linux**
+#### Void Linux
 
 ```bash
 sudo xbps-install -S terminator python3 python3-gobject gtk+3 vte3 libsecret gtksourceview4 openssh curl tar bash
 ```
 
-**Gentoo**
+#### Gentoo
 
 ```bash
 sudo emerge -av x11-terms/terminator dev-python/pygobject x11-libs/gtk+:3 x11-libs/vte:2.91 app-crypt/libsecret x11-libs/gtksourceview:4 net-misc/openssh net-misc/curl
@@ -139,7 +139,7 @@ To show and hide the sidebar, press `Ctrl+Shift+B` or use the terminal menu:
 > **For example:**
 >
 > | Field | Value |
-> |---|---|
+> | --- | --- |
 > | Name | `web1` |
 > | Host | `web1.example.com` |
 > | User | `deploy` |
@@ -158,7 +158,7 @@ Open the gear menu:
 <img src="screenshots/gear-menu.png" alt="The gear menu of the sidebar" width="600">
 
 | You have | Choose |
-|---|---|
+| --- | --- |
 | Hosts in `~/.ssh/config` | **Import from ~/.ssh/config…** |
 | A terminal already connected | Click it, then **Save session from this terminal…** |
 | A file exported on another computer | **Import sessions…** |
@@ -168,7 +168,7 @@ Open the gear menu:
 ## 3. Everyday tasks
 
 | I want to | Do this |
-|---|---|
+| --- | --- |
 | Find a server | `Ctrl+Shift+H`, type, press `Enter` |
 | Connect in a split or in this terminal | Right-click the server |
 | Connect to several at once | Select with `Ctrl` or `Shift`, then right-click |
@@ -192,7 +192,7 @@ Connect **from the sidebar**, then open the **Files** tab.
 <img src="screenshots/files-panel.png" alt="The Files tab with the menu of a file" width="700">
 
 | I want to | Do this |
-|---|---|
+| --- | --- |
 | Open a folder | Double-click it, or type the path |
 | Upload | Drag files from your file manager, or press the upload button |
 | Download | Select, then press the download button |
@@ -231,7 +231,7 @@ Double-click the file. Change it. Press `Ctrl+S`. It is saved on the server.
 > find `8080`, replace it with `9090`, press `Ctrl+S`.
 
 | Keys | Action |
-|---|---|
+| --- | --- |
 | `Ctrl+F` | Find |
 | `Ctrl+H` | Find and replace |
 | `Ctrl+L` | Go to a line |
@@ -262,7 +262,7 @@ over the folder.
 In the **Tunnels** tab of the server:
 
 | Field | Value |
-|---|---|
+| --- | --- |
 | Local (-L) | `5432:localhost:5432` |
 
 Connect, then point your database client to `localhost:5432` on your computer.

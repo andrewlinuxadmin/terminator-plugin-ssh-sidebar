@@ -12,7 +12,7 @@ import unittest
 import helpers
 import sshd
 
-from ssh_sidebar_lib import command, fileops, link, remote, shellfs
+from ssh_sidebar_lib import command, fileops, remote, shellfs
 
 
 def put(path, data, mode=0o644):

@@ -763,7 +763,7 @@ class Window(helpers.GtkTestCase):
         self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o640)
 
     def test_a_slow_expression_does_not_hold_the_window(self):
-        tab = self.open()
+        self.open()
         release = threading.Event()
         self.addCleanup(release.set)
         find = search.find

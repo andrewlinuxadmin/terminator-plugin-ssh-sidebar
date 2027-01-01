@@ -40,7 +40,6 @@ class Layout(helpers.TestCase):
                                                        'translations')]
         self.assertEqual(other, [])
 
-
     def test_only_the_interface_loads_gtk_and_terminator(self):
         """The command line and askpass.py use the rest."""
         library = os.path.join(helpers.PLUGINS, 'ssh_sidebar_lib')

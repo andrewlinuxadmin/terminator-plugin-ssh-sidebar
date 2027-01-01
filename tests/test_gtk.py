@@ -1,12 +1,11 @@
 """Session form and preferences page; skipped when there is no display."""
 
-import os
 import unittest
 from unittest import mock
 
 import helpers
 from helpers import GtkTestCase, texts
-from ssh_sidebar_lib import i18n, settings, store
+from ssh_sidebar_lib import i18n, settings
 
 if helpers.has_display():
     from gi.repository import Gtk

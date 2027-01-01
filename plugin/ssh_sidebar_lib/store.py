@@ -6,7 +6,7 @@ import uuid
 
 from ssh_sidebar_lib import files, risk
 from ssh_sidebar_lib.i18n import tr
-from ssh_sidebar_lib.locking import lock, locked
+from ssh_sidebar_lib.locking import lock, locked  # noqa: F401 (store.lock)
 
 DEFAULTS = {
     'id': '',

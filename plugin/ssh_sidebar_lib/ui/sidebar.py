@@ -609,6 +609,7 @@ def _reload():
     """Re-read the plugin and recreate the sidebar, keeping the terminals open."""
     global _enabled, _css
     # Load the new code on the side: if it fails, the current one stays
+
     def lib_modules():
         return [n for n in sys.modules
                 if n.split('.')[0] == 'ssh_sidebar_lib']

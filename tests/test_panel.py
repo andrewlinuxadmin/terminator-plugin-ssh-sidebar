@@ -11,7 +11,7 @@ from ssh_sidebar_lib import settings, store
 from ssh_sidebar_lib.ui import connect as connecting
 
 if helpers.has_display():
-    from gi.repository import Gdk, Gtk
+    from gi.repository import Gtk
 
     from ssh_sidebar_lib import vault
     from ssh_sidebar_lib.ui import dialog, panel
@@ -202,6 +202,7 @@ class PanelCase(GtkTestCase):
             form.dialog.run = lambda: answers.pop(0)
 
         self.patch(dialog.SessionDialog, '__init__', new=init)
+
 
 @helpers.needs_display
 class ListTest(PanelCase):

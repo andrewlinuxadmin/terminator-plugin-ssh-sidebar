@@ -3,7 +3,6 @@ import os
 import shlex
 import stat
 import unittest
-from unittest import mock
 
 import helpers
 from ssh_sidebar_lib import command, i18n, store

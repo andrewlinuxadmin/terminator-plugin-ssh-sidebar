@@ -742,7 +742,6 @@ class Disk(helpers.TestCase):
                     self.assertRaisesRegex(shellfs.Error, 'invalid'):
                 client.listdir('/x')
 
-
     def test_a_server_name_cannot_leave_the_folder(self):
         channel = mock.Mock()
         channel.stat.return_value = remote.Entry('d', 0o40755, 0, 0, True,

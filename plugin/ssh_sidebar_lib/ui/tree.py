@@ -107,8 +107,8 @@ def session_row(session, level):
     # Not bold: the headings of the sections stand out
     title = GLib.markup_escape_text(session['name'])
     if session['color']:
-        title = '<span foreground="%s">●</span> %s' % (session['color'],
-                                                      title)
+        title = '<span foreground="%s">●</span> %s' % (
+            session['color'], title)
     name = _label(title)
     name.get_style_context().add_class('ssh-name')
     box.pack_start(name, False, False, 0)
@@ -277,6 +277,7 @@ def accept_drops(listbox, move):
     listbox.drag_dest_set(Gtk.DestDefaults.DROP, _targets(),
                           Gdk.DragAction.MOVE)
     listbox.connect('drag-motion', motion)
+
     def leave(*_args):  # also just before a drop
         scrolling.stop()
         listbox.drag_unhighlight_row()

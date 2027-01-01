@@ -8,7 +8,7 @@ plugin to
 `~/.config/terminator/plugins` does not include them.
 
 | Image | Shows |
-|---|---|
+| --- | --- |
 | `open-sidebar.png` | Terminal's context menu with the entry that opens the sidebar |
 | `sidebar.png` | Sidebar with folders beside a terminal |
 | `context-menu.png` | Menu of a session |

@@ -1,7 +1,6 @@
 """Form to create and edit an SSH session."""
 
 import sys
-import shlex
 
 from gi.repository import Gdk, GLib, Gtk
 

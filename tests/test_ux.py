@@ -9,7 +9,7 @@ from unittest import mock
 import helpers
 from helpers import walk
 
-from ssh_sidebar_lib import folders, store, transfer, update
+from ssh_sidebar_lib import folders, store
 from test_cli_commands import Base
 from test_panel import PanelCase
 
@@ -236,7 +236,7 @@ class Panel(PanelCase):
 @helpers.needs_display
 class Windows(helpers.GtkTestCase):
     def test_update_shows_progress_and_no_v(self):
-        with mock.patch.object(update_ui, '_in_background') as work:
+        with mock.patch.object(update_ui, '_in_background'):
             update_ui.start_install(None, 'v9.9.9', None)
         titles = [w.get_title() for w in Gtk.Window.list_toplevels()]
         self.assertIn('Downloading version 9.9.9…', titles)

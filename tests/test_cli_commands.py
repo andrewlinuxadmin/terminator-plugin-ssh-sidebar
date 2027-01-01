@@ -80,7 +80,7 @@ class Listing(Base):
 
     def test_table_filtered(self):
         folders.create(self.file, 'Empty')
-        self.assertEqual([l.strip().split()[0] for l in self.table('web')[1:]],
+        self.assertEqual([row.strip().split()[0] for row in self.table('web')[1:]],
                          ['Prod/', 'Web'])
         self.assertEqual(self.table('--folder', 'empty')[1:], ['Empty/'])
         self.assertEqual(self.table('--folder', '')[1:],
@@ -280,9 +280,9 @@ class Completion(Base):
         return out.getvalue()
 
     def test_options_show_without_typing_a_dash(self):
-        offered = lambda *words: [
-            line.split('\t')[0] for line in
-            self.raw_completion(*words).splitlines()]
+        def offered(*words):
+            return [line.split('\t')[0] for line in
+                    self.raw_completion(*words).splitlines()]
         self.assertIn('--folder', offered('list', ''))
         self.assertNotIn('--folder', offered('list', 'x'))
         self.assertNotIn('--help', offered(''))  # the commands come first

@@ -4,7 +4,7 @@ import time
 import unittest
 
 import helpers
-from helpers import GtkTestCase, pump, walk
+from helpers import GtkTestCase, pump
 from ssh_sidebar_lib import settings
 
 if helpers.has_display():

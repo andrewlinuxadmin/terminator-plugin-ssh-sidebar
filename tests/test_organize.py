@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 import helpers
-from helpers import GtkTestCase, pump, texts, walk
+from helpers import GtkTestCase, texts, walk
 from ssh_sidebar_lib import folders, recent, settings, store, trash
 from ssh_sidebar_lib.ui import tree
 

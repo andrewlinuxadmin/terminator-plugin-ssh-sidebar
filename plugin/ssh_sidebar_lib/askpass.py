@@ -194,7 +194,7 @@ def announce(args):
 
 def main():
     if sys.argv[1:2] in (['--new'], ['--file'], ['--link'],
-                          ['--ssh'], ['--run']):
+                         ['--ssh'], ['--run']):
         launch(sys.argv[1:])
     prompt = sys.argv[1] if len(sys.argv) > 1 else ''
     value = None
